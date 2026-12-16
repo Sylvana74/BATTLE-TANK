@@ -127,9 +127,9 @@ h2 {
 
 .seleccion-modo {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 10px;
-    width: min(780px, 94vw);
+    width: min(860px, 100%);
 }
 
 .boton-modo {
