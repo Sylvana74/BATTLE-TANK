@@ -271,9 +271,29 @@ export class Tanque {
         const atras = Boolean(estado.atras);
         const girarIzquierda = Boolean(estado.girarIzquierda);
         const girarDerecha = Boolean(estado.girarDerecha);
+        const direccion = Number.isFinite(estado.direccion)
+            ? normalizarAngulo(estado.direccion)
+            : null;
+        const intensidad = Number.isFinite(estado.intensidad)
+            ? limitar(estado.intensidad, 0, 1)
+            : 0;
+        const direccional = direccion !== null && intensidad > 0;
 
-        // Inercia longitudinal: acelerar, frenar o dejarse llevar por la fricción.
-        if (adelante && !atras) {
+        if (direccional) {
+            // La velocidad persigue el objetivo proporcional a la inclinación.
+            const objetivo = this.#velocidadMaxima * intensidad;
+            if (this.#velocidad < objetivo) {
+                this.#velocidad = Math.min(
+                    objetivo,
+                    this.#velocidad + this.#aceleracion * paso
+                );
+            } else if (this.#velocidad > objetivo) {
+                this.#velocidad = Math.max(
+                    objetivo,
+                    this.#velocidad - this.#desaceleracion * paso
+                );
+            }
+        } else if (adelante && !atras) {
             this.#velocidad += this.#aceleracion * paso;
         } else if (atras && !adelante) {
             this.#velocidad -= this.#aceleracionReversa * paso;
@@ -292,16 +312,29 @@ export class Tanque {
             this.#velocidadMaxima
         );
 
-        // El casco puede pivotar en el lugar, como un tanque real.
-        let giro = 0;
-        if (girarIzquierda && !girarDerecha) {
-            giro -= 1;
-        } else if (girarDerecha && !girarIzquierda) {
-            giro += 1;
+        if (direccional) {
+            // El casco gira hacia la dirección del joystick sin invertir marcha.
+            const diferencia = diferenciaAngular(this.#anguloCasco, direccion);
+            const pasoGiro = this.#giroCasco * paso;
+            if (Math.abs(diferencia) <= pasoGiro) {
+                this.#anguloCasco = direccion;
+            } else {
+                this.#anguloCasco = normalizarAngulo(
+                    this.#anguloCasco + Math.sign(diferencia) * pasoGiro
+                );
+            }
+        } else {
+            // El casco puede pivotar en el lugar, como un tanque real.
+            let giro = 0;
+            if (girarIzquierda && !girarDerecha) {
+                giro -= 1;
+            } else if (girarDerecha && !girarIzquierda) {
+                giro += 1;
+            }
+            this.#anguloCasco = normalizarAngulo(
+                this.#anguloCasco + giro * this.#giroCasco * paso
+            );
         }
-        this.#anguloCasco = normalizarAngulo(
-            this.#anguloCasco + giro * this.#giroCasco * paso
-        );
 
         // Movimiento en el plano según la orientación del casco.
         const factorImpulso = this.#impulsoVelocidad ? this.#impulsoVelocidad.factor : 1;

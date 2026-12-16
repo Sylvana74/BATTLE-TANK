@@ -368,7 +368,7 @@ h2 {
 }
 
 /* ------------------------------------------------------------------
-   Controles táctiles: doble joystick virtual + disparo
+   Controles táctiles: doble joystick virtual
    ------------------------------------------------------------------ */
 
 .controles-tactiles {
@@ -452,62 +452,11 @@ h2 {
     opacity: 1;
 }
 
-.boton-accion {
-    position: relative;
-    width: 84px;
-    height: 84px;
-    flex: none;
-    margin-bottom: 18px;
-    padding: 0;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    touch-action: none;
-}
-
-.accion-fondo,
-.accion-icono {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    transition: transform 0.08s, opacity 0.08s;
-}
-
-.accion-fondo {
-    opacity: 0.85;
-}
-
-.accion-icono {
-    padding: 20px;
-}
-
-.boton-accion:active .accion-fondo,
-.boton-accion:active .accion-icono {
-    transform: scale(0.94);
-    opacity: 1;
-}
-
-.boton-autoapuntado {
-    opacity: 0.85;
-}
-
-.boton-autoapuntado:active {
-    opacity: 1;
-}
-
 /* En pantallas angostas se achican los controles para que no se pisen. */
 @media (max-width: 520px) {
     .joystick {
         width: 118px;
         height: 118px;
-    }
-
-    .boton-accion {
-        width: 68px;
-        height: 68px;
-        margin-bottom: 12px;
     }
 
     .controles-tactiles {
@@ -790,5 +739,64 @@ h2 {
     .aviso-coop {
         padding: 10px 12px;
         font-size: 13px;
+    }
+}
+
+/* ------------------------------------------------------------------
+   Móvil en apaisado: controles compactos y semitransparentes
+   ------------------------------------------------------------------ */
+
+@media (orientation: landscape) and (max-height: 520px) {
+    .controles-tactiles {
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        gap: 10px;
+    }
+
+    .controles-movimiento {
+        left: calc(14px + env(safe-area-inset-left, 0px));
+    }
+
+    .controles-apuntado {
+        right: calc(14px + env(safe-area-inset-right, 0px));
+    }
+
+    .joystick {
+        width: 80px;
+        height: 80px;
+        opacity: 0.72;
+    }
+
+    .joystick.activo,
+    .joystick.disparando {
+        opacity: 1;
+    }
+
+    .acciones-superiores {
+        top: calc(8px + env(safe-area-inset-top, 0px));
+        right: calc(8px + env(safe-area-inset-right, 0px));
+        gap: 6px;
+    }
+
+    .selector-idioma {
+        height: 34px;
+    }
+
+    .boton-idioma {
+        min-width: 28px;
+        padding: 0 6px;
+        font-size: 11px;
+    }
+
+    .boton-hud {
+        width: 34px;
+        height: 34px;
+    }
+
+    .hud-icono {
+        padding: 6px;
+    }
+
+    .panel-audio {
+        top: 42px;
     }
 }

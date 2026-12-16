@@ -18,10 +18,9 @@ export const TEXTOS = Object.freeze({
         'juego.area': 'Área de juego de Battle Tank',
         'controles.movimiento': 'Controles de movimiento del tanque',
         'controles.joystickMovimiento': 'Joystick de movimiento',
-        'controles.disparar': 'Disparo rápido o auto-aim',
         'controles.apuntado': 'Controles de apuntado',
         'controles.joystickApuntado': 'Joystick de apuntado',
-        'controles.pista': 'Izquierdo: mover y girar · Derecho: apuntar y disparar al empujar al borde · Botón: auto-aim',
+        'controles.pista': 'Izquierdo: mover y girar hacia donde apuntás el dedo · Derecho: apuntar y disparar al empujar al borde',
 
         'hud.ajustesAudio': 'Ajustes de audio',
         'hud.silenciar': 'Silenciar sonido',
@@ -54,7 +53,7 @@ export const TEXTOS = Object.freeze({
 
         'ayudas.escritorio.linea1': 'Flechas/WASD para mover · Mouse o dedo para apuntar',
         'ayudas.escritorio.linea2': 'Espacio para disparar · P o Escape para pausar · M para silenciar',
-        'ayudas.tactil': 'Joystick izquierdo: mover y girar · Joystick derecho: apuntar (empujá al borde para disparar) · Botón opcional: disparo rápido con auto-aim',
+        'ayudas.tactil': 'Joystick izquierdo: mover y girar hacia donde apuntás con el dedo · Joystick derecho: apuntar y disparar al empujar al borde',
 
         'mapas.bosque-claro': 'Claro del bosque',
         'mapas.bosque-puesto': 'Puesto avanzado',
@@ -176,10 +175,9 @@ export const TEXTOS = Object.freeze({
         'juego.area': 'Battle Tank game area',
         'controles.movimiento': 'Tank movement controls',
         'controles.joystickMovimiento': 'Movement joystick',
-        'controles.disparar': 'Quick shot or auto-aim',
         'controles.apuntado': 'Aiming controls',
         'controles.joystickApuntado': 'Aiming joystick',
-        'controles.pista': 'Left: move & turn · Right: aim and shoot by pushing to the edge · Button: auto-aim',
+        'controles.pista': 'Left: move & turn toward your finger · Right: aim and shoot by pushing to the edge',
 
         'hud.ajustesAudio': 'Audio settings',
         'hud.silenciar': 'Mute sound',
@@ -212,7 +210,7 @@ export const TEXTOS = Object.freeze({
 
         'ayudas.escritorio.linea1': 'Arrow keys/WASD to move · Mouse or touch to aim',
         'ayudas.escritorio.linea2': 'Space to shoot · P or Escape to pause · M to mute',
-        'ayudas.tactil': 'Left joystick: move & turn · Right joystick: aim (push to the edge to shoot) · Optional button: quick auto-aim shot',
+        'ayudas.tactil': 'Left joystick: move & turn toward your finger · Right joystick: aim and shoot by pushing to the edge',
 
         'mapas.bosque-claro': 'Forest Clearing',
         'mapas.bosque-puesto': 'Forward Outpost',

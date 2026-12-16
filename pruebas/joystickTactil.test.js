@@ -15,8 +15,10 @@ import {
     normalizarApuntado,
     avanzarAnguloApuntado,
     suavizarVector,
-    accionesDesdeVector
+    accionesDesdeVector,
+    movimientoDesdeVector
 } from '../src/infraestructura/adaptadores/joystickTactil.js';
+import { Tanque } from '../src/dominio/entidades/tanque.js';
 
 test('vectorVacio está en reposo', () => {
     assert.deepEqual(vectorVacio(), { x: 0, y: 0, activo: false });
@@ -28,7 +30,7 @@ test('normalizarVector aplica la zona muerta', () => {
         normalizarVector(0, 0),
         { x: 0, y: 0, activo: false }
     );
-    assert.equal(ZONA_MUERTA_JOYSTICK, 0.18);
+    assert.equal(ZONA_MUERTA_JOYSTICK, 0.15);
 });
 
 test('normalizarVector acepta una zona muerta personalizada', () => {
@@ -279,4 +281,109 @@ test('suavizarVector acota el factor y no muta las entradas', () => {
 
     assert.deepEqual(anterior, { x: 0, y: -1, activo: true });
     assert.deepEqual(nuevo, { x: 1, y: 0, activo: true });
+});
+
+test('movimientoDesdeVector ignora el reposo y aplica la zona muerta del 15%', () => {
+    const inactivo = { activo: false, direccion: null, intensidad: 0 };
+
+    assert.deepEqual(movimientoDesdeVector(null), inactivo);
+    assert.deepEqual(movimientoDesdeVector(undefined), inactivo);
+    assert.deepEqual(movimientoDesdeVector({ x: 0.1, y: 0.1 }), inactivo);
+    assert.deepEqual(movimientoDesdeVector({ x: 0.05, y: -0.1 }), inactivo);
+    assert.deepEqual(movimientoDesdeVector({ x: 'hola', y: [] }), inactivo);
+    assert.deepEqual(
+        movimientoDesdeVector({ x: 0.2, y: 0 }, { zonaMuerta: 0.5 }),
+        inactivo
+    );
+});
+
+test('movimientoDesdeVector orienta hacia el dedo en los cuatro sentidos', () => {
+    const arriba = movimientoDesdeVector({ x: 0, y: -1 });
+    const derecha = movimientoDesdeVector({ x: 1, y: 0 });
+    const abajo = movimientoDesdeVector({ x: 0, y: 1 });
+    const izquierda = movimientoDesdeVector({ x: -1, y: 0 });
+
+    assert.equal(arriba.activo, true);
+    assert.ok(Math.abs(arriba.direccion - 0) < 1e-9);
+    assert.ok(Math.abs(derecha.direccion - 90) < 1e-9);
+    assert.ok(Math.abs(abajo.direccion - 180) < 1e-9);
+    assert.ok(Math.abs(izquierda.direccion - 270) < 1e-9);
+});
+
+test('movimientoDesdeVector permite diagonales con intensidad proporcional', () => {
+    const diagonal = movimientoDesdeVector({ x: 1, y: -1 });
+    assert.ok(Math.abs(diagonal.direccion - 45) < 1e-9);
+    assert.ok(Math.abs(diagonal.intensidad - 1) < 1e-9);
+
+    const opuesta = movimientoDesdeVector({ x: -1, y: 1 });
+    assert.ok(Math.abs(opuesta.direccion - 225) < 1e-9);
+
+    const medio = movimientoDesdeVector({ x: 0, y: -0.5 });
+    const casiLleno = movimientoDesdeVector({ x: 0, y: -0.9 });
+    assert.ok(Math.abs(medio.intensidad - 0.5) < 1e-9);
+    assert.ok(casiLleno.intensidad > medio.intensidad);
+    assert.ok(casiLleno.intensidad <= 1);
+});
+
+test('Tanque gira y avanza hacia la dirección del joystick izquierdo', () => {
+    const tanque = new Tanque({
+        x: 500,
+        y: 500,
+        radio: 20,
+        limites: { ancho: 1000, alto: 1000 }
+    });
+
+    for (let i = 0; i < 8; i += 1) {
+        tanque.actualizar(0.1, { direccion: 90, intensidad: 1 });
+    }
+
+    assert.ok(Math.abs(tanque.anguloCasco - 90) < 1e-9);
+    assert.ok(tanque.velocidad > 0);
+
+    const xAntes = tanque.x;
+    tanque.actualizar(0.1, { direccion: 90, intensidad: 1 });
+    assert.ok(tanque.x > xAntes);
+});
+
+test('Tanque escala la velocidad con la intensidad del joystick', () => {
+    const lento = new Tanque({
+        x: 500,
+        y: 500,
+        radio: 20,
+        limites: { ancho: 1000, alto: 1000 }
+    });
+    const rapido = new Tanque({
+        x: 500,
+        y: 500,
+        radio: 20,
+        limites: { ancho: 1000, alto: 1000 }
+    });
+
+    for (let i = 0; i < 10; i += 1) {
+        lento.actualizar(0.1, { direccion: 0, intensidad: 0.5 });
+        rapido.actualizar(0.1, { direccion: 0, intensidad: 1 });
+    }
+
+    assert.ok(lento.velocidad > 0);
+    assert.ok(rapido.velocidad > lento.velocidad);
+    assert.ok(Math.abs(lento.velocidad - 90) < 1e-9);
+    assert.ok(Math.abs(rapido.velocidad - 180) < 1e-9);
+});
+
+test('el control de teclado del Tanque sigue igual sin entrada direccional', () => {
+    const tanque = new Tanque({
+        x: 500,
+        y: 500,
+        radio: 20,
+        limites: { ancho: 1000, alto: 1000 }
+    });
+
+    tanque.actualizar(0.1, { adelante: true });
+    assert.ok(tanque.velocidad > 0);
+    assert.equal(tanque.anguloCasco, 0);
+
+    const yAntes = tanque.y;
+    tanque.actualizar(0.1, { adelante: true, girarDerecha: true });
+    assert.ok(tanque.anguloCasco > 0);
+    assert.ok(tanque.y < yAntes);
 });

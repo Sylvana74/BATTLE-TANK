@@ -1,7 +1,11 @@
-import { diferenciaAngular, normalizarAngulo } from '../../dominio/valor/angulos.js';
+import {
+    anguloHacia,
+    diferenciaAngular,
+    normalizarAngulo
+} from '../../dominio/valor/angulos.js';
 
 /** Zona muerta por defecto: debajo de este valor el joystick se considera quieto. */
-export const ZONA_MUERTA_JOYSTICK = 0.18;
+export const ZONA_MUERTA_JOYSTICK = 0.15;
 
 /** Zona muerta del giro: más exigente que la del avance para evitar curvas sin querer. */
 export const ZONA_GIRO_JOYSTICK = 0.4;
@@ -237,6 +241,33 @@ export function accionesDesdeVector(vector, {
     }
 
     return acciones;
+}
+
+/**
+ * Traduce el vector del joystick izquierdo a movimiento direccional.
+ *
+ * La dirección es el ángulo al que apunta el dedo (0° arriba, sentido horario)
+ * y la intensidad es la magnitud normalizada (0..1), proporcional a la
+ * inclinación una vez superada la zona muerta.
+ *
+ * @param {{x?: number, y?: number}|null|undefined} vector
+ * @param {{zonaMuerta?: number}} opciones
+ * @returns {{activo: boolean, direccion: number|null, intensidad: number}}
+ */
+export function movimientoDesdeVector(vector, {
+    zonaMuerta = ZONA_MUERTA_JOYSTICK
+} = {}) {
+    const normalizado = normalizarVector(vector?.x ?? 0, vector?.y ?? 0, zonaMuerta);
+    if (!normalizado.activo) {
+        return { activo: false, direccion: null, intensidad: 0 };
+    }
+
+    const direccion = anguloHacia(0, 0, normalizado.x, normalizado.y);
+    return {
+        activo: true,
+        direccion,
+        intensidad: Math.min(1, Math.hypot(normalizado.x, normalizado.y))
+    };
 }
 
 /**
