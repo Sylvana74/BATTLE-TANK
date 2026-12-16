@@ -85,13 +85,25 @@ h2 {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 16px;
-    padding: 24px;
+    padding:
+        calc(24px + env(safe-area-inset-top, 0px))
+        calc(24px + env(safe-area-inset-right, 0px))
+        calc(24px + env(safe-area-inset-bottom, 0px))
+        calc(24px + env(safe-area-inset-left, 0px));
     text-align: center;
     background: rgba(7, 11, 16, 0.82);
     backdrop-filter: blur(5px);
     overflow-y: auto;
+}
+
+.pantalla > :first-child {
+    margin-top: auto;
+}
+
+.pantalla > :last-child {
+    margin-bottom: auto;
 }
 
 .oculta,
@@ -127,9 +139,9 @@ h2 {
 
 .seleccion-modo {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 10px;
-    width: min(860px, 100%);
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    width: min(940px, 100%);
 }
 
 .boton-modo {
@@ -623,9 +635,19 @@ h2 {
    Pantallas angostas (móvil en vertical)
    ------------------------------------------------------------------ */
 
+@media (max-width: 768px) {
+    .seleccion-modo {
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    }
+}
+
 @media (max-width: 520px) {
     .pantalla {
-        padding: 16px 12px;
+        padding:
+            calc(16px + env(safe-area-inset-top, 0px))
+            calc(12px + env(safe-area-inset-right, 0px))
+            calc(16px + env(safe-area-inset-bottom, 0px))
+            calc(12px + env(safe-area-inset-left, 0px));
     }
 
     .sala-panel {
