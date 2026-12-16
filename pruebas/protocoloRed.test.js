@@ -117,3 +117,59 @@ test('esSnapshotValido rechaza snapshots incompletos', () => {
     assert.equal(esSnapshotValido({ ...valido, t: 'ahora' }), false);
     assert.equal(esSnapshotValido({ ...valido, enemigos: undefined }), false);
 });
+
+test('esSnapshotValido acepta muros activos y avisos de oleada opcionales bien formados', () => {
+    const snapshot = {
+        t: 1,
+        jugadores: [],
+        enemigos: [],
+        balas: [],
+        powerUps: [],
+        hud: {},
+        murosActivos: [0, 2, 5],
+        eventoOleada: { secuencia: 1, oleada: 2 }
+    };
+
+    assert.equal(esSnapshotValido(snapshot), true);
+    assert.equal(esSnapshotValido({ ...snapshot, murosActivos: [] }), true);
+    assert.equal(
+        esSnapshotValido({ ...snapshot, eventoOleada: { secuencia: 4, oleada: 9 } }),
+        true
+    );
+});
+
+test('esSnapshotValido rechaza muros activos o avisos de oleada mal formados', () => {
+    const valido = {
+        t: 1,
+        jugadores: [],
+        enemigos: [],
+        balas: [],
+        powerUps: [],
+        hud: {}
+    };
+
+    assert.equal(esSnapshotValido({ ...valido, murosActivos: null }), false);
+    assert.equal(esSnapshotValido({ ...valido, murosActivos: '0,1' }), false);
+    assert.equal(esSnapshotValido({ ...valido, murosActivos: [0, -1] }), false);
+    assert.equal(esSnapshotValido({ ...valido, murosActivos: [0, 1.5] }), false);
+    assert.equal(esSnapshotValido({ ...valido, murosActivos: ['0'] }), false);
+
+    assert.equal(esSnapshotValido({ ...valido, eventoOleada: null }), false);
+    assert.equal(esSnapshotValido({ ...valido, eventoOleada: {} }), false);
+    assert.equal(
+        esSnapshotValido({ ...valido, eventoOleada: { secuencia: 0, oleada: 2 } }),
+        false
+    );
+    assert.equal(
+        esSnapshotValido({ ...valido, eventoOleada: { secuencia: 1, oleada: 1 } }),
+        false
+    );
+    assert.equal(
+        esSnapshotValido({ ...valido, eventoOleada: { secuencia: 1.2, oleada: 2 } }),
+        false
+    );
+    assert.equal(
+        esSnapshotValido({ ...valido, eventoOleada: { secuencia: 1, oleada: '2' } }),
+        false
+    );
+});

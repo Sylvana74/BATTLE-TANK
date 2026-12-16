@@ -43,6 +43,13 @@ Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), de
 
 *(Los controles de escritorio con teclado y mouse se mantienen sin cambios).*
 
+### HUD, menú y radar
+* **Menú ⋮ (arriba a la derecha):** `Audio` silencia o reactiva todo el sonido (equivalente a `M`), `Controles / Ajustes` abre la ayuda de controles y los volúmenes de general, música y efectos, y `Pausa` detiene la partida (`P` o `Escape`). El menú se cierra al elegir una opción o tocar fuera.
+* **HUD adaptativo:** en escritorio se conserva la barra de vida y el detalle multilínea; en móvil vertical y apaisado se usa un HUD compacto de dos líneas (vida y munición, más oleada/enemigos/puntos o marcador de duelo).
+* **Radar:** minimapa de `108×108 px` en escritorio y `74×74 px` en móvil/apaisado. Muestra el contorno del mapa, los muros activos, los enemigos rojos, los power-ups (verdes o dorados), el jugador local en celeste y un aliado en celeste claro. Se oculta en las pantallas de menú, pausa, mejoras y fin.
+* **Aviso de oleada:** al comenzar las oleadas 2, 3, 4… aparece un banner central `WAVE n` / `OLEADA n` durante 2 segundos. En modo online también se muestra en ambos clientes.
+* En apaisado de poca altura los joysticks táctiles quedan en `80×80 px`, semitransparentes, y respetan las zonas seguras del dispositivo.
+
 ---
 
 ## 🛠️ Stack Tecnológico y Arquitectura

@@ -39,41 +39,50 @@
             <span data-i18n="controles.pista">Left: move &amp; turn toward your finger · Right: aim and shoot by pushing to the edge</span>
         </div>
 
+        <div id="minimapa-marco" class="minimapa-marco" role="img" aria-label="Minimap" data-i18n-aria-label="hud.minimapa">
+            <canvas id="minimapa" class="minimapa"></canvas>
+        </div>
+
         <div class="acciones-superiores">
             <div class="selector-idioma" role="group" aria-label="Language selector" data-i18n-aria-label="idioma.grupo">
                 <button type="button" class="boton-idioma" data-idioma="es" aria-pressed="false" aria-label="Switch language to Spanish" title="Switch language to Spanish" data-i18n-aria-label="idioma.aEspanol" data-i18n-title="idioma.aEspanol">ES</button>
                 <button type="button" class="boton-idioma activo" data-idioma="en" aria-pressed="true" aria-label="Switch language to English" title="Switch language to English" data-i18n-aria-label="idioma.aIngles" data-i18n-title="idioma.aIngles">EN</button>
             </div>
-            <button id="boton-ajustes" class="boton-hud" type="button" data-menu="ajustes" aria-label="Audio settings" data-i18n-aria-label="hud.ajustesAudio" aria-expanded="false">
-                <img class="hud-fondo" src="assets/graficos/controles/button_circle.png" alt="">
-                <img class="hud-icono" src="assets/graficos/controles/icon_cog.png" alt="">
-            </button>
-            <button id="boton-sonido" class="boton-hud" type="button" data-menu="sonido" aria-label="Mute sound" data-i18n-aria-label="hud.silenciar">
-                <img class="hud-fondo" src="assets/graficos/controles/button_circle.png" alt="">
-                <img class="hud-icono icono-sonido" src="assets/graficos/controles/icon_sound.png" alt="">
-            </button>
-            <button id="boton-pausa" class="boton-hud" type="button" data-menu="pausa" aria-label="Pause game" data-i18n-aria-label="hud.pausar">
-                <img class="hud-fondo" src="assets/graficos/controles/button_circle.png" alt="">
-                <img class="hud-icono" src="assets/graficos/controles/icon_pause.png" alt="">
-            </button>
 
-            <div id="panel-audio" class="panel-audio oculto" aria-label="Audio settings" data-i18n-aria-label="hud.panelAudio">
-                <label class="control-volumen">
-                    <span data-i18n="audio.general">Master</span>
-                    <output data-audio-valor="general">80%</output>
-                    <input type="range" min="0" max="100" step="5" value="80" data-audio="general" aria-label="Master volume" data-i18n-aria-label="audio.volumenGeneral">
-                </label>
-                <label class="control-volumen">
-                    <span data-i18n="audio.musica">Music</span>
-                    <output data-audio-valor="musica">60%</output>
-                    <input type="range" min="0" max="100" step="5" value="60" data-audio="musica" aria-label="Music volume" data-i18n-aria-label="audio.volumenMusica">
-                </label>
-                <label class="control-volumen">
-                    <span data-i18n="audio.efectos">Effects</span>
-                    <output data-audio-valor="efectos">90%</output>
-                    <input type="range" min="0" max="100" step="5" value="90" data-audio="efectos" aria-label="Effects volume" data-i18n-aria-label="audio.volumenEfectos">
-                </label>
-                <p class="nota-audio" data-i18n="audio.nota">The sound button mutes everything (M)</p>
+            <div class="menu-hud-contenedor">
+                <button id="boton-menu-hud" class="boton-hud boton-menu-hud" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-hud" aria-label="Game menu" title="Game menu" data-i18n-aria-label="hud.menu.aria" data-i18n-title="hud.menu.aria">
+                    <span class="menu-hud-puntos" aria-hidden="true">⋮</span>
+                </button>
+
+                <div id="menu-hud" class="menu-hud oculto" role="menu" aria-label="Game menu" data-i18n-aria-label="hud.menu.aria">
+                    <button type="button" class="opcion-hud" id="opcion-audio" role="menuitem" data-menu="sonido" aria-label="Mute sound" data-i18n-aria-label="hud.silenciar" data-i18n="hud.menu.audio">Audio</button>
+                    <button type="button" class="opcion-hud" id="opcion-ajustes" role="menuitem" data-menu="ajustes" data-i18n="hud.menu.controles">Controls / Settings</button>
+                    <button type="button" class="opcion-hud" id="opcion-pausa" role="menuitem" data-menu="pausa" data-i18n="hud.menu.pausa">Pause</button>
+                </div>
+
+                <div id="panel-ajustes" class="panel-ajustes oculto" role="dialog" aria-label="Controls and settings" data-i18n-aria-label="hud.panelAjustes">
+                    <p class="panel-titulo" data-i18n="hud.panelAjustesTitulo">Controls &amp; settings</p>
+                    <div class="panel-ayuda">
+                        <p class="ayuda ayuda-escritorio" data-i18n="hud.ayuda.normal">Arrow keys/WASD to move · Mouse or touch to aim · Space to shoot · P or Escape to pause</p>
+                        <p class="ayuda ayuda-tactil" data-i18n="ayudas.tactil">Left joystick: move &amp; turn toward your finger · Right joystick: aim and shoot by pushing to the edge</p>
+                    </div>
+                    <label class="control-volumen">
+                        <span data-i18n="audio.general">Master</span>
+                        <output data-audio-valor="general">80%</output>
+                        <input type="range" min="0" max="100" step="5" value="80" data-audio="general" aria-label="Master volume" data-i18n-aria-label="audio.volumenGeneral">
+                    </label>
+                    <label class="control-volumen">
+                        <span data-i18n="audio.musica">Music</span>
+                        <output data-audio-valor="musica">60%</output>
+                        <input type="range" min="0" max="100" step="5" value="60" data-audio="musica" aria-label="Music volume" data-i18n-aria-label="audio.volumenMusica">
+                    </label>
+                    <label class="control-volumen">
+                        <span data-i18n="audio.efectos">Effects</span>
+                        <output data-audio-valor="efectos">90%</output>
+                        <input type="range" min="0" max="100" step="5" value="90" data-audio="efectos" aria-label="Effects volume" data-i18n-aria-label="audio.volumenEfectos">
+                    </label>
+                    <p class="nota-audio" data-i18n="audio.nota">The Audio option mutes everything (M)</p>
+                </div>
             </div>
         </div>
 

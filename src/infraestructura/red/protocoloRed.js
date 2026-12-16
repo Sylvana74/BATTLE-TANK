@@ -110,7 +110,8 @@ export function parsearMensaje(texto) {
  * @returns {boolean}
  */
 export function esSnapshotValido(datos) {
-    return Boolean(datos) &&
+    if (!(
+        Boolean(datos) &&
         typeof datos === 'object' &&
         Number.isFinite(datos.t) &&
         Array.isArray(datos.jugadores) &&
@@ -118,5 +119,31 @@ export function esSnapshotValido(datos) {
         Array.isArray(datos.balas) &&
         Array.isArray(datos.powerUps) &&
         Boolean(datos.hud) &&
-        typeof datos.hud === 'object';
+        typeof datos.hud === 'object'
+    )) {
+        return false;
+    }
+
+    if (datos.murosActivos !== undefined) {
+        const murosValidos = Array.isArray(datos.murosActivos) &&
+            datos.murosActivos.every((indice) => Number.isInteger(indice) && indice >= 0);
+        if (!murosValidos) {
+            return false;
+        }
+    }
+
+    if (datos.eventoOleada !== undefined) {
+        const evento = datos.eventoOleada;
+        const eventoValido = Boolean(evento) &&
+            typeof evento === 'object' &&
+            Number.isInteger(evento.secuencia) &&
+            evento.secuencia > 0 &&
+            Number.isInteger(evento.oleada) &&
+            evento.oleada > 1;
+        if (!eventoValido) {
+            return false;
+        }
+    }
+
+    return true;
 }

@@ -44,6 +44,7 @@ import {
 } from '../../infraestructura/red/protocoloRed.js';
 import { ANCHO_MUNDO, ALTO_MUNDO } from '../../configuracionJuego.js';
 import { TIPOS_MURO, POWER_UPS_VISUALES } from '../datos/escenario.js';
+import { crearDetectorAvisoOleada } from '../vistas/avisoOleada.js';
 
 const RADIO_TANQUE = 38;
 const RADIO_ENEMIGO = 38;
@@ -111,6 +112,10 @@ export class ControladorPartida {
     #tiempoPing;
     #latencia;
     #manejadoresRed;
+    #eventoOleada;
+    #avisoOleadaPendiente;
+    #ultimaOleadaIniciada;
+    #detectorAvisoOleada;
 
     constructor(escena, nivel = null, audio = null, modo = 'supervivencia') {
         this.#escena = escena;
@@ -138,6 +143,10 @@ export class ControladorPartida {
         this.#tiempoPing = 0;
         this.#latencia = 0;
         this.#manejadoresRed = null;
+        this.#eventoOleada = null;
+        this.#avisoOleadaPendiente = null;
+        this.#ultimaOleadaIniciada = 0;
+        this.#detectorAvisoOleada = crearDetectorAvisoOleada();
         this.#jugador2 = null;
         this.#entradaJugador2 = null;
         this.#puntoCamara = null;
@@ -460,6 +469,18 @@ export class ControladorPartida {
 
         // El gestor de oleadas del modo cuenta los enemigos realmente creados.
         this.#modo?.ajustarEnemigosOleada?.(this.#colaEnemigos.length);
+
+        if (oleada > this.#ultimaOleadaIniciada) {
+            this.#ultimaOleadaIniciada = oleada;
+            if (oleada > 1) {
+                const evento = {
+                    secuencia: (this.#eventoOleada?.secuencia ?? 0) + 1,
+                    oleada
+                };
+                this.#eventoOleada = evento;
+                this.#avisoOleadaPendiente = { ...evento };
+            }
+        }
     }
 
     /**
@@ -1737,12 +1758,20 @@ export class ControladorPartida {
             ? this.#modo.obtenerEstadoHud(this.#contextoModo())
             : {};
 
-        return {
+        const murosActivos = [];
+        this.#muros.forEach((item, indice) => {
+            if (item.entidad.activo) {
+                murosActivos.push(indice);
+            }
+        });
+
+        const snapshot = {
             t: Date.now(),
             jugadores,
             enemigos,
             balas,
             powerUps,
+            murosActivos,
             hud: {
                 oleada: hudModo.oleada ?? 0,
                 total: hudModo.totalOleadas ?? 0,
@@ -1751,6 +1780,12 @@ export class ControladorPartida {
                 latencia: this.#latencia
             }
         };
+
+        if (this.#eventoOleada) {
+            snapshot.eventoOleada = { ...this.#eventoOleada };
+        }
+
+        return snapshot;
     }
 
     #aplicarSnapshot(estado) {
@@ -1798,9 +1833,36 @@ export class ControladorPartida {
 
         this.#sincronizarBalasRemotas(estado.balas);
         this.#sincronizarPowerUpsRemotos(estado.powerUps);
+        this.#sincronizarMurosRemotos(estado.murosActivos);
         this.#sincronizarEnemigos();
         this.#sincronizarVista();
         this.#hudRemoto = estado.hud;
+
+        const aviso = this.#detectorAvisoOleada.observar(estado.eventoOleada);
+        if (aviso) {
+            this.#avisoOleadaPendiente = aviso;
+        }
+    }
+
+    /**
+     * Espeja qué obstáculos siguen activos en el anfitrión para que el radar
+     * del invitado coincida con el mapa real.
+     * @param {number[]|undefined} murosActivos
+     */
+    #sincronizarMurosRemotos(murosActivos) {
+        if (!Array.isArray(murosActivos)) {
+            return;
+        }
+
+        const activos = new Set(
+            murosActivos.filter((indice) => Number.isInteger(indice) && indice >= 0)
+        );
+
+        this.#muros.forEach((item, indice) => {
+            const activo = activos.has(indice);
+            item.entidad.sincronizarActivo(activo);
+            item.sprite.setVisible(activo);
+        });
     }
 
     /**
@@ -1916,6 +1978,62 @@ export class ControladorPartida {
             modo: this.#modo ? this.#modo.id : 'supervivencia',
             modoHud
         };
+    }
+
+    /**
+     * Datos del mundo para el minimapa/radar.
+     * @returns {{mundo: {ancho: number, alto: number}, muros: Array<object>, jugadores: Array<object>, enemigos: Array<object>, powerUps: Array<object>}}
+     */
+    obtenerDatosRadar() {
+        const jugadores = this.#candidatosJugadores()
+            .map((candidato, indice) => ({ candidato, esLocal: indice === 0 }))
+            .filter(({ candidato }) => candidato.tanque && !candidato.tanque.estaDestruido)
+            .map(({ candidato, esLocal }) => ({
+                x: candidato.tanque.x,
+                y: candidato.tanque.y,
+                esLocal
+            }));
+
+        const muros = this.#muros
+            .filter((item) => item.entidad.activo)
+            .map((item) => ({
+                x: item.entidad.x,
+                y: item.entidad.y,
+                radio: item.entidad.radio
+            }));
+
+        const enemigos = this.#enemigos
+            .filter((item) => item.tanque && !item.tanque.estaDestruido)
+            .map((item) => ({
+                x: item.tanque.x,
+                y: item.tanque.y
+            }));
+
+        const powerUps = this.#powerUps
+            .filter((item) => item.entidad?.activo)
+            .map((item) => ({
+                x: item.entidad.x,
+                y: item.entidad.y,
+                tipo: item.entidad.tipo
+            }));
+
+        return {
+            mundo: { ancho: ANCHO_MUNDO, alto: ALTO_MUNDO },
+            muros,
+            jugadores,
+            enemigos,
+            powerUps
+        };
+    }
+
+    /**
+     * Devuelve y limpia el próximo aviso de oleada nueva, si lo hay.
+     * @returns {{secuencia: number, oleada: number}|null}
+     */
+    consumirAvisoOleada() {
+        const aviso = this.#avisoOleadaPendiente;
+        this.#avisoOleadaPendiente = null;
+        return aviso ? { ...aviso } : null;
     }
 
     /**

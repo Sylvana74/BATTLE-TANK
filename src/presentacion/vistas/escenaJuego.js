@@ -5,6 +5,13 @@ import { obtenerSalaOnline } from '../../infraestructura/red/salaSesion.js';
 import { cerrarSesion } from '../../infraestructura/red/sesionRed.js';
 import { TEXTURAS_TILES } from '../datos/texturas.js';
 import { idiomaApp } from '../../i18n/idiomaNavegador.js';
+import { construirTextosHud } from './hudPartida.js';
+import { esDisposicionCompacta, tamanoMinimapa } from './disposicionHud.js';
+import { crearModeloMinimapa, dibujarMinimapa } from './minimapa.js';
+import {
+    DURACION_AVISO_OLEADA_MS,
+    formatearAvisoOleada
+} from './avisoOleada.js';
 import {
     ANCHO_JUEGO,
     ALTO_JUEGO,
@@ -15,6 +22,9 @@ import {
 } from '../../configuracionJuego.js';
 
 const PASO_GRILLA = 64;
+const INTERVALO_RADAR = 1 / 15;
+const DURACION_ENTRADA_AVISO_MS = 220;
+const DURACION_SALIDA_AVISO_MS = 420;
 
 /** @param {string|null|undefined} valor @returns {'supervivencia'|'duelo'|'coop'|'online-host'|'online-invitado'} */
 function normalizarModo(valor) {
@@ -58,6 +68,16 @@ export class EscenaJuego extends Phaser.Scene {
     #estadoUiAnterior;
     #idioma;
     #bajaIdioma;
+    #hudCompacto;
+    #minimapaCanvas;
+    #minimapaCtx;
+    #minimapaTamano;
+    #minimapaDpr;
+    #acumuladorRadar;
+    #textoAvisoOleada;
+    #avisoOleadaActual;
+    #tweenAvisoOleada;
+    #temporizadorAvisoOleada;
 
     constructor() {
         super('EscenaJuego');
@@ -91,6 +111,16 @@ export class EscenaJuego extends Phaser.Scene {
         this.#estadoUiAnterior = null;
         this.#idioma = null;
         this.#bajaIdioma = null;
+        this.#hudCompacto = false;
+        this.#minimapaCanvas = null;
+        this.#minimapaCtx = null;
+        this.#minimapaTamano = 0;
+        this.#minimapaDpr = 1;
+        this.#acumuladorRadar = 0;
+        this.#textoAvisoOleada = null;
+        this.#avisoOleadaActual = null;
+        this.#tweenAvisoOleada = null;
+        this.#temporizadorAvisoOleada = null;
         this.controladorPartida = null;
     }
 
@@ -235,6 +265,8 @@ export class EscenaJuego extends Phaser.Scene {
         const dt = Math.min(delta / 1000, 0.1);
         this.#controlador.actualizar(dt);
         this.#sala?.tick(dt);
+        this.#actualizarAvisoOleada();
+        this.#actualizarRadar(dt);
         this.#actualizarHud();
         this.#sincronizarPantallas();
     }
@@ -455,6 +487,9 @@ export class EscenaJuego extends Phaser.Scene {
             .setScrollFactor(0)
             .setDepth(100);
 
+        this.#minimapaCanvas = document.getElementById('minimapa');
+        this.#minimapaCtx = this.#minimapaCanvas?.getContext?.('2d') ?? null;
+
         this.#ajustarDisposicion();
         this.#alRedimensionar = () => this.#ajustarDisposicion();
         this.scale.on('resize', this.#alRedimensionar);
@@ -484,54 +519,140 @@ export class EscenaJuego extends Phaser.Scene {
         }
 
         this.#actualizarAyuda();
+        this.#actualizarTextoAvisoOleada();
         this.#textoHudAnterior = '';
+        this.#textoVidaAnterior = '';
         this.#actualizarHud();
     }
 
     /**
      * Reacomoda el HUD al tamaño real del canvas (pantalla completa, horizontal
-     * o vertical). En pantallas angostas achica la barra de vida y oculta la
-     * ayuda, que se superpondría con los controles táctiles.
+     * o vertical). En móvil/apaisado usa el HUD compacto de dos líneas y oculta
+     * la ayuda; en escritorio conserva la barra de vida y el formato original.
      */
     #ajustarDisposicion() {
         const ancho = this.scale.width;
         const alto = this.scale.height;
+        const compacto = esDisposicionCompacta(ancho, alto);
         const anchoBarra = ancho < 360 ? 90 : ancho < 520 ? 120 : 220;
         const separacionVida = ancho < 360 ? 6 : 10;
         const vidaDebajoDeBarra = ancho < 440;
 
+        this.#hudCompacto = compacto;
         this.#anchoBarraVida = anchoBarra;
         this.#insetsSeguros = this.#leerInsetsSeguros();
         const anchoDisponible = Math.max(120, ancho - 32 - this.#insetsSeguros.left - this.#insetsSeguros.right);
-
         const x = 16 + this.#insetsSeguros.left;
         const y = 16 + this.#insetsSeguros.top;
 
+        this.#barraVida?.setVisible(!compacto);
+        if (compacto) {
+            this.#barraVida?.clear();
+        }
+
         if (this.#textoVida) {
-            this.#textoVida.setPosition(
-                vidaDebajoDeBarra ? x : x + anchoBarra + separacionVida,
-                vidaDebajoDeBarra ? y + 22 : y + 2
-            );
-            this.#textoVida.setFontSize(ancho < 360 ? 13 : 15);
+            if (compacto) {
+                this.#textoVida.setPosition(12 + this.#insetsSeguros.left, 10 + this.#insetsSeguros.top);
+                this.#textoVida.setFontSize(ancho < 360 ? 12 : 13);
+            } else {
+                this.#textoVida.setPosition(
+                    vidaDebajoDeBarra ? x : x + anchoBarra + separacionVida,
+                    vidaDebajoDeBarra ? y + 22 : y + 2
+                );
+                this.#textoVida.setFontSize(ancho < 360 ? 13 : 15);
+            }
         }
 
         if (this.#textoHud) {
-            this.#textoHud.setPosition(
-                x,
-                this.#insetsSeguros.top + (ancho < 640 ? 64 : 42)
-            );
-            this.#textoHud.setFontSize(ancho < 520 ? 13 : 15);
-            this.#textoHud.setWordWrapWidth?.(anchoDisponible);
+            if (compacto) {
+                const xCompacto = 12 + this.#insetsSeguros.left;
+                const anchoCompacto = Math.max(
+                    100,
+                    ancho - xCompacto - 96 - this.#insetsSeguros.right
+                );
+                this.#textoHud.setPosition(xCompacto, 28 + this.#insetsSeguros.top);
+                this.#textoHud.setFontSize(ancho < 360 ? 11 : 12);
+                this.#textoHud.setLineSpacing?.(0);
+                this.#textoHud.setWordWrapWidth?.(anchoCompacto);
+            } else {
+                this.#textoHud.setPosition(
+                    x,
+                    this.#insetsSeguros.top + (ancho < 640 ? 64 : 42)
+                );
+                this.#textoHud.setFontSize(ancho < 520 ? 13 : 15);
+                this.#textoHud.setLineSpacing?.(4);
+                this.#textoHud.setWordWrapWidth?.(anchoDisponible);
+            }
         }
 
         if (this.#ayuda) {
             this.#ayuda.setPosition(ancho / 2, alto - 16 - this.#insetsSeguros.bottom);
             this.#ayuda.setWordWrapWidth?.(anchoDisponible);
-            this.#ayuda.setVisible(ancho > 900 && !this.#esDispositivoTactil());
+            this.#ayuda.setVisible(!compacto && ancho > 900 && !this.#esDispositivoTactil());
         }
 
-        // Fuerza a redibujar la barra con el ancho nuevo.
+        // Fuerza a redibujar barra y textos con el formato nuevo.
         this.#porcentajeVidaAnterior = -1;
+        this.#textoVidaAnterior = '';
+        this.#textoHudAnterior = '';
+
+        this.#ajustarMinimapa();
+        this.#ajustarAvisoOleada();
+    }
+
+    #ajustarMinimapa() {
+        const ancho = this.scale.width;
+        const alto = this.scale.height;
+        const tamano = tamanoMinimapa(ancho, alto);
+        this.#minimapaTamano = tamano;
+        this.#acumuladorRadar = 0;
+
+        const canvas = this.#minimapaCanvas;
+        if (!canvas || !this.#minimapaCtx) {
+            return;
+        }
+
+        const dpr = Math.max(1, Number(window.devicePixelRatio) || 1);
+        const pixeles = Math.max(1, Math.round(tamano * dpr));
+        this.#minimapaDpr = dpr;
+
+        if (canvas.width !== pixeles) {
+            canvas.width = pixeles;
+        }
+        if (canvas.height !== pixeles) {
+            canvas.height = pixeles;
+        }
+
+        this.#dibujarRadar();
+    }
+
+    #actualizarRadar(dt) {
+        this.#acumuladorRadar += dt;
+        if (this.#acumuladorRadar < INTERVALO_RADAR) {
+            return;
+        }
+
+        this.#acumuladorRadar %= INTERVALO_RADAR;
+        this.#dibujarRadar();
+    }
+
+    #dibujarRadar() {
+        const ctx = this.#minimapaCtx;
+        const canvas = this.#minimapaCanvas;
+        if (!ctx || !canvas || !this.#controlador) {
+            return;
+        }
+
+        const tamano = this.#minimapaTamano ||
+            tamanoMinimapa(this.scale.width, this.scale.height);
+        const dpr = this.#minimapaDpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const modelo = crearModeloMinimapa(
+            this.#controlador.obtenerDatosRadar(),
+            tamano
+        );
+        dibujarMinimapa(ctx, modelo);
     }
 
     #configurarApuntado() {
@@ -787,7 +908,7 @@ export class EscenaJuego extends Phaser.Scene {
 
     #actualizarHud() {
         const tanque = this.#controlador.obtenerTanque();
-        if (!tanque || !this.#textoHud) {
+        if (!tanque || !this.#textoHud || !this.#textoVida) {
             return;
         }
 
@@ -795,96 +916,31 @@ export class EscenaJuego extends Phaser.Scene {
         const porcentaje = tanque.porcentajeVida;
 
         if (porcentaje !== this.#porcentajeVidaAnterior) {
-            this.#dibujarBarraVida(porcentaje);
+            if (!this.#hudCompacto) {
+                this.#dibujarBarraVida(porcentaje);
+            }
             this.#porcentajeVidaAnterior = porcentaje;
         }
 
-        const textoVida = `${resumen.vidaActual.toFixed(0)}/${resumen.vidaMaxima.toFixed(0)}`;
+        const t = (clave, params = null) => this.#idioma.t(clave, params);
+        const { textoVida, textoHud } = construirTextosHud({
+            resumen,
+            t,
+            compacto: this.#hudCompacto,
+            mapa: this.#nombreNivel()
+        });
+
         if (textoVida !== this.#textoVidaAnterior) {
             this.#textoVida.setText(textoVida);
             this.#textoVidaAnterior = textoVida;
         }
 
-        const hud = resumen.modoHud ?? {};
-        const t = (clave, params = null) => this.#idioma.t(clave, params);
-        const mapa = this.#nombreNivel();
-        const bonificaciones = [
-            hud.segundosVelocidad > 0 ? `⚡ ${hud.segundosVelocidad}s` : null,
-            hud.segundosTriple > 0 ? `✦ ${hud.segundosTriple}s` : null,
-            hud.segundosEscudo > 0 ? `⛨ ${hud.segundosEscudo}s` : null
-        ].filter(Boolean).join(' · ');
-        const lineas = [];
-
-        if (resumen.modo === 'duelo') {
-            lineas.push(
-                t('hud.duelo.linea1', { mapa }),
-                t('hud.duelo.municion', {
-                    actual: resumen.municionActual,
-                    maxima: resumen.municionMaxima
-                }),
-                t('hud.duelo.jugador', {
-                    kills: hud.killsJugador,
-                    objetivo: hud.killsParaGanar,
-                    vidas: hud.vidasJugador,
-                    nivel: hud.nivelJugador
-                }),
-                t('hud.duelo.ia', {
-                    kills: hud.killsEnemigo,
-                    objetivo: hud.killsParaGanar,
-                    vidas: hud.vidasEnemigo,
-                    nivel: hud.nivelEnemigo
-                })
-            );
-
-            if (bonificaciones) {
-                lineas.push(bonificaciones);
-            }
-            if (hud.respawnJugador > 0) {
-                lineas.push(t('hud.duelo.reaparecer', { segundos: hud.respawnJugador }));
-            }
-        } else {
-            lineas.push(
-                t('hud.supervivencia.linea1', { mapa }),
-                t('hud.supervivencia.linea2', {
-                    municionActual: resumen.municionActual,
-                    municionMaxima: resumen.municionMaxima,
-                    oleada: hud.oleada,
-                    totalOleadas: hud.totalOleadas
-                }),
-                t('hud.supervivencia.linea3', {
-                    enemigos: hud.enemigosRestantes,
-                    puntos: resumen.puntuacion
-                })
-            );
-
-            if (resumen.hayJugador2 && !resumen.red) {
-                lineas.push(t('hud.jugador2', {
-                    vidaActual: resumen.vida2Actual.toFixed(0),
-                    vidaMaxima: resumen.vida2Maxima.toFixed(0)
-                }));
-            }
-
-            if (bonificaciones) {
-                lineas.push(bonificaciones);
-            }
-        }
-
-        if (resumen.red) {
-            const rol = t(resumen.red === 'host' ? 'hud.roles.host' : 'hud.roles.invitado');
-            const ping = resumen.latencia > 0
-                ? t('hud.ping', { ms: Math.round(resumen.latencia) })
-                : '';
-            lineas.push(t('hud.online', { rol, ping }));
-        }
-
-        const texto = lineas.join('\n');
-
-        if (texto === this.#textoHudAnterior) {
+        if (textoHud === this.#textoHudAnterior) {
             return;
         }
 
-        this.#textoHud.setText(texto);
-        this.#textoHudAnterior = texto;
+        this.#textoHud.setText(textoHud);
+        this.#textoHudAnterior = textoHud;
     }
 
     #dibujarBarraVida(porcentaje) {
@@ -909,7 +965,149 @@ export class EscenaJuego extends Phaser.Scene {
         grafico.fillRect(x + 2, y + 2, (ancho - 4) * proporcion, 12);
     }
 
+    #actualizarAvisoOleada() {
+        if (!this.#controlador || this.#controlador.estadoJuego !== 'jugando') {
+            return;
+        }
+
+        const aviso = this.#controlador.consumirAvisoOleada?.();
+        if (aviso) {
+            this.#mostrarAvisoOleada(aviso);
+        }
+    }
+
+    #tamanoFuenteAviso(ancho) {
+        const compacto = this.#hudCompacto ??
+            esDisposicionCompacta(this.scale.width, this.scale.height);
+        if (compacto) {
+            return Math.max(28, Math.min(40, Math.round(ancho * 0.075)));
+        }
+        return 48;
+    }
+
+    #formatearAviso(oleada) {
+        const traductor = this.#idioma
+            ? (clave, params) => this.#idioma.t(clave, params)
+            : null;
+        return formatearAvisoOleada(oleada, traductor);
+    }
+
+    #mostrarAvisoOleada(aviso) {
+        if (!aviso || !Number.isInteger(aviso.oleada) || aviso.oleada <= 1) {
+            return;
+        }
+
+        this.#limpiarAvisoOleada();
+        this.#avisoOleadaActual = { ...aviso };
+
+        const ancho = this.scale.width;
+        const alto = this.scale.height;
+        const texto = this.add
+            .text(ancho / 2, Math.round(alto * 0.3), this.#formatearAviso(aviso.oleada), {
+                fontFamily: 'Segoe UI, sans-serif',
+                fontSize: `${this.#tamanoFuenteAviso(ancho)}px`,
+                fontStyle: 'bold',
+                color: '#eaf7ff',
+                stroke: '#0b1220',
+                strokeThickness: 6,
+                align: 'center'
+            })
+            .setOrigin(0.5)
+            .setScrollFactor(0)
+            .setDepth(200)
+            .setAlpha(0)
+            .setScale(0.86);
+
+        this.#textoAvisoOleada = texto;
+
+        const duracionEntrada = Math.min(
+            DURACION_ENTRADA_AVISO_MS,
+            DURACION_AVISO_OLEADA_MS
+        );
+        const duracionSalida = Math.min(
+            DURACION_SALIDA_AVISO_MS,
+            Math.max(0, DURACION_AVISO_OLEADA_MS - duracionEntrada)
+        );
+        const espera = Math.max(
+            0,
+            DURACION_AVISO_OLEADA_MS - duracionEntrada - duracionSalida
+        );
+
+        this.#tweenAvisoOleada = this.tweens.add({
+            targets: texto,
+            alpha: 1,
+            scale: 1,
+            duration: duracionEntrada,
+            ease: 'Cubic.Out',
+            onComplete: () => {
+                if (this.#textoAvisoOleada !== texto) {
+                    return;
+                }
+                this.#temporizadorAvisoOleada = this.time.delayedCall(espera, () => {
+                    if (this.#textoAvisoOleada !== texto) {
+                        return;
+                    }
+                    this.#temporizadorAvisoOleada = null;
+                    this.#tweenAvisoOleada = this.tweens.add({
+                        targets: texto,
+                        alpha: 0,
+                        scale: 1.06,
+                        duration: duracionSalida,
+                        ease: 'Cubic.In',
+                        onComplete: () => {
+                            if (this.#textoAvisoOleada !== texto) {
+                                return;
+                            }
+                            texto.destroy();
+                            this.#textoAvisoOleada = null;
+                            this.#avisoOleadaActual = null;
+                            this.#tweenAvisoOleada = null;
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    #actualizarTextoAvisoOleada() {
+        if (!this.#avisoOleadaActual || !this.#textoAvisoOleada) {
+            return;
+        }
+        this.#textoAvisoOleada.setText(
+            this.#formatearAviso(this.#avisoOleadaActual.oleada)
+        );
+    }
+
+    #ajustarAvisoOleada() {
+        if (!this.#textoAvisoOleada) {
+            return;
+        }
+        const ancho = this.scale.width;
+        const alto = this.scale.height;
+        this.#textoAvisoOleada.setPosition(ancho / 2, Math.round(alto * 0.3));
+        this.#textoAvisoOleada.setFontSize(this.#tamanoFuenteAviso(ancho));
+    }
+
+    #limpiarAvisoOleada() {
+        this.#temporizadorAvisoOleada?.remove(false);
+        this.#temporizadorAvisoOleada = null;
+
+        if (this.#tweenAvisoOleada) {
+            this.#tweenAvisoOleada.stop();
+            this.#tweenAvisoOleada = null;
+        }
+
+        const texto = this.#textoAvisoOleada;
+        this.#textoAvisoOleada = null;
+        this.#avisoOleadaActual = null;
+        if (texto) {
+            this.tweens.killTweensOf?.(texto);
+            texto.destroy();
+        }
+    }
+
     #limpiar() {
+        this.#limpiarAvisoOleada();
         this.#controladorAtajos?.abort();
         this.#bajaIdioma?.();
         this.#bajaIdioma = null;

@@ -1,8 +1,5 @@
 import { idiomaApp } from '../../i18n/idiomaNavegador.js';
 
-const RUTA_SONIDO_ON = 'assets/graficos/controles/icon_sound.png';
-const RUTA_SONIDO_OFF = 'assets/graficos/controles/icon_sound_disabled.png';
-
 /**
  * Interfaz HTML de la partida: menú principal, pausa, mejoras entre oleadas y
  * pantalla de fin.
@@ -83,10 +80,10 @@ export class InterfazJuego {
             tituloFin: document.getElementById('titulo-fin'),
             resumenFin: document.getElementById('resumen-fin'),
             opcionesMejoras: document.getElementById('opciones-mejoras'),
-            botonSonido: document.getElementById('boton-sonido'),
-            iconoSonido: document.querySelector('#boton-sonido .hud-icono'),
-            botonAjustes: document.getElementById('boton-ajustes'),
-            panelAudio: document.getElementById('panel-audio'),
+            botonMenuHud: document.getElementById('boton-menu-hud'),
+            menuHud: document.getElementById('menu-hud'),
+            opcionAudio: document.getElementById('opcion-audio'),
+            panelAjustes: document.getElementById('panel-ajustes'),
             pistaApuntado: document.getElementById('pista-apuntado'),
             avisoCoop: document.getElementById('aviso-coop'),
             entradasAudio: Array.from(document.querySelectorAll('[data-audio]')),
@@ -107,6 +104,41 @@ export class InterfazJuego {
         document.addEventListener('click', (evento) => {
             const objetivo = evento.target instanceof Element ? evento.target : null;
             if (!objetivo) {
+                return;
+            }
+
+            const botonMenuHud = objetivo.closest('#boton-menu-hud');
+            const opcionMenuHud = objetivo.closest('#menu-hud [data-menu]');
+            const dentroAjustes = Boolean(objetivo.closest('#panel-ajustes'));
+
+            if (
+                !objetivo.closest('#menu-hud') &&
+                !botonMenuHud &&
+                !dentroAjustes
+            ) {
+                this.#alternarMenuHud(false);
+                this.#alternarPanelAjustes(false);
+            }
+
+            if (botonMenuHud) {
+                this.#alternarMenuHud(!this.#menuHudAbierto());
+                this.#alternarPanelAjustes(false);
+                return;
+            }
+
+            if (opcionMenuHud) {
+                this.#alternarMenuHud(false);
+                const accion = opcionMenuHud.dataset.menu;
+
+                if (accion === 'ajustes') {
+                    this.#alternarPanelAjustes(true);
+                } else if (accion === 'sonido') {
+                    this.#alternarPanelAjustes(false);
+                    this.#acciones.alAlternarSonido?.();
+                } else if (accion === 'pausa') {
+                    this.#alternarPanelAjustes(false);
+                    this.#acciones.alPausar?.();
+                }
                 return;
             }
 
@@ -155,7 +187,6 @@ export class InterfazJuego {
 
             const botonMenu = objetivo.closest('[data-menu]');
             if (!botonMenu) {
-                this.#cerrarPanelAudioSiCorresponde(objetivo);
                 return;
             }
 
@@ -188,13 +219,25 @@ export class InterfazJuego {
                     this.#acciones.alAlternarSonido?.();
                     break;
                 case 'ajustes':
-                    this.#alternarPanelAudio();
+                    this.#alternarPanelAjustes();
                     break;
                 default:
                     break;
             }
+        }, { signal });
 
-            this.#cerrarPanelAudioSiCorresponde(objetivo);
+        document.addEventListener('keydown', (evento) => {
+            if (evento.key !== 'Escape') {
+                return;
+            }
+            if (!this.#menuHudAbierto() && !this.#panelAjustesAbierto()) {
+                return;
+            }
+
+            evento.preventDefault();
+            evento.stopImmediatePropagation();
+            this.#alternarMenuHud(false);
+            this.#alternarPanelAjustes(false);
         }, { signal });
 
         document.addEventListener('input', (evento) => {
@@ -298,8 +341,33 @@ export class InterfazJuego {
         this.#ocultarAvisoCoop();
     }
 
-    #alternarPanelAudio(forzar = null) {
-        const panel = this.#elementos.panelAudio;
+    #menuHudAbierto() {
+        const menu = this.#elementos.menuHud;
+        return Boolean(menu && !menu.classList.contains('oculto'));
+    }
+
+    #panelAjustesAbierto() {
+        const panel = this.#elementos.panelAjustes;
+        return Boolean(panel && !panel.classList.contains('oculto'));
+    }
+
+    #alternarMenuHud(forzar = null) {
+        const menu = this.#elementos.menuHud;
+        const boton = this.#elementos.botonMenuHud;
+        if (!menu) {
+            return;
+        }
+
+        const abrir = forzar === null
+            ? menu.classList.contains('oculto')
+            : Boolean(forzar);
+
+        menu.classList.toggle('oculto', !abrir);
+        boton?.setAttribute('aria-expanded', String(abrir));
+    }
+
+    #alternarPanelAjustes(forzar = null) {
+        const panel = this.#elementos.panelAjustes;
         if (!panel) {
             return;
         }
@@ -309,19 +377,8 @@ export class InterfazJuego {
             : Boolean(forzar);
 
         panel.classList.toggle('oculto', !abrir);
-        this.#elementos.botonAjustes?.setAttribute('aria-expanded', String(abrir));
-    }
-
-    #cerrarPanelAudioSiCorresponde(objetivo) {
-        const panel = this.#elementos.panelAudio;
-        const abierto = panel && !panel.classList.contains('oculto');
-
-        if (
-            abierto &&
-            !objetivo.closest('#panel-audio') &&
-            !objetivo.closest('#boton-ajustes')
-        ) {
-            this.#alternarPanelAudio(false);
+        if (abrir) {
+            this.#alternarMenuHud(false);
         }
     }
 
@@ -665,21 +722,17 @@ export class InterfazJuego {
     }
 
     #reflejarSonido() {
-        const boton = this.#elementos.botonSonido;
-        if (!boton) {
+        const opcion = this.#elementos.opcionAudio;
+        if (!opcion) {
             return;
         }
 
         const silenciado = Boolean(this.#silenciado);
-
-        if (this.#elementos.iconoSonido) {
-            this.#elementos.iconoSonido.src = silenciado ? RUTA_SONIDO_OFF : RUTA_SONIDO_ON;
-        }
-        boton.setAttribute(
+        opcion.classList.toggle('silenciado', silenciado);
+        opcion.setAttribute(
             'aria-label',
             this.#idioma.t(silenciado ? 'comun.activarSonido' : 'comun.silenciarSonido')
         );
-        boton.classList.toggle('silenciado', silenciado);
     }
 
     #crearBotonMejora(opcion) {
@@ -724,6 +777,9 @@ export class InterfazJuego {
 
     #mostrar(clave) {
         this.#pantallaActual = clave;
+        this.#alternarMenuHud(false);
+        this.#alternarPanelAjustes(false);
+
         for (const [nombre, pantalla] of Object.entries(this.#pantallas)) {
             if (!pantalla || !pantalla.classList) {
                 continue;

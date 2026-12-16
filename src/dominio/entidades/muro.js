@@ -67,6 +67,14 @@ export class Muro {
 
         return false;
     }
+
+    /**
+     * Sincroniza el estado activo con el que llega de otro cliente.
+     * @param {boolean} activo
+     */
+    sincronizarActivo(activo) {
+        this.#activo = Boolean(activo);
+    }
 }
 
 function numeroFinito(valor, defecto) {
