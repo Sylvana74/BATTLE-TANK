@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#070b10">
+    <meta name="description" content="Battle Tank: arena de tanques en HTML5 con Phaser.">
+    <title>Battle Tank</title>
+    <link rel="icon" type="image/png" href="assets/graficos/sprites/tank_blue.png">
+    <link rel="stylesheet" href="css/global.css">
+</head>
+<body>
+    <main class="contenedor-juego con-pantalla">
+        <div id="juego" class="lienzo-juego" role="application" aria-label="Área de juego de Battle Tank"></div>
+
+        <div id="controles-movimiento" class="controles-tactiles controles-movimiento" aria-label="Controles de movimiento del tanque">
+            <div id="joystick-movimiento" class="joystick" data-joystick="movimiento" aria-label="Joystick de movimiento">
+                <img class="joystick-base" src="assets/graficos/controles-mobile/joystick_base.png" alt="">
+                <img class="joystick-perilla" src="assets/graficos/controles-mobile/joystick_perilla.png" alt="">
+            </div>
+            <button id="boton-disparo" type="button" class="boton-accion boton-disparo-movil" data-accion="disparar" aria-label="Disparar">
+                <img class="accion-fondo" src="assets/graficos/controles-mobile/boton_circular.png" alt="">
+                <img class="accion-icono" src="assets/graficos/controles-mobile/icono_fuego.png" alt="">
+            </button>
+        </div>
+
+        <div id="controles-apuntado" class="controles-tactiles controles-apuntado" aria-label="Controles de apuntado">
+            <div id="joystick-apuntado" class="joystick" data-joystick="apuntado" aria-label="Joystick de apuntado">
+                <img class="joystick-base" src="assets/graficos/controles-mobile/joystick_base.png" alt="">
+                <img class="joystick-perilla" src="assets/graficos/controles-mobile/joystick_perilla.png" alt="">
+                <img class="joystick-icono" src="assets/graficos/controles-mobile/icono_mira.png" alt="">
+            </div>
+        </div>
+
+        <div id="pista-apuntado" class="pista-apuntado oculta" aria-hidden="true">
+            <img src="assets/graficos/controles/icon_crosshair.png" alt="">
+            <span>Tocá el campo para apuntar</span>
+        </div>
+
+        <div class="acciones-superiores">
+            <button id="boton-ajustes" class="boton-hud" type="button" data-menu="ajustes" aria-label="Ajustes de audio" aria-expanded="false">
+                <img class="hud-fondo" src="assets/graficos/controles/button_circle.png" alt="">
+                <img class="hud-icono" src="assets/graficos/controles/icon_cog.png" alt="">
+            </button>
+            <button id="boton-sonido" class="boton-hud" type="button" data-menu="sonido" aria-label="Silenciar sonido">
+                <img class="hud-fondo" src="assets/graficos/controles/button_circle.png" alt="">
+                <img class="hud-icono icono-sonido" src="assets/graficos/controles/icon_sound.png" alt="">
+            </button>
+            <button id="boton-pausa" class="boton-hud" type="button" data-menu="pausa" aria-label="Pausar partida">
+                <img class="hud-fondo" src="assets/graficos/controles/button_circle.png" alt="">
+                <img class="hud-icono" src="assets/graficos/controles/icon_pause.png" alt="">
+            </button>
+
+            <div id="panel-audio" class="panel-audio oculto" aria-label="Ajustes de audio">
+                <label class="control-volumen">
+                    <span>General</span>
+                    <output data-audio-valor="general">80%</output>
+                    <input type="range" min="0" max="100" step="5" value="80" data-audio="general" aria-label="Volumen general">
+                </label>
+                <label class="control-volumen">
+                    <span>Música</span>
+                    <output data-audio-valor="musica">60%</output>
+                    <input type="range" min="0" max="100" step="5" value="60" data-audio="musica" aria-label="Volumen de música">
+                </label>
+                <label class="control-volumen">
+                    <span>Efectos</span>
+                    <output data-audio-valor="efectos">90%</output>
+                    <input type="range" min="0" max="100" step="5" value="90" data-audio="efectos" aria-label="Volumen de efectos">
+                </label>
+                <p class="nota-audio">El botón de sonido silencia todo (M)</p>
+            </div>
+        </div>
+
+        <section id="pantalla-menu" class="pantalla" aria-label="Menú principal">
+            <h1>BATTLE TANK</h1>
+            <p class="subtitulo">Elegí modo y mapa</p>
+            <div class="seleccion-modo" aria-label="Modo de juego">
+                <button type="button" class="boton-modo activo" data-modo="supervivencia" aria-pressed="true">
+                    <strong>Supervivencia</strong>
+                    <small>Oleadas y mejoras</small>
+                </button>
+                <button type="button" class="boton-modo" data-modo="duelo" aria-pressed="false">
+                    <strong>Duelo 1v1</strong>
+                    <small>Vidas y power-ups</small>
+                </button>
+                <button type="button" class="boton-modo" data-modo="coop" aria-pressed="false">
+                    <strong>Co-op local</strong>
+                    <small>2 jugadores · teclado dividido</small>
+                </button>
+                <button type="button" class="boton-modo" data-modo="online-host" aria-pressed="false">
+                    <strong>Online · Crear sala</strong>
+                    <small>P2P · anfitrión</small>
+                </button>
+                <button type="button" class="boton-modo" data-modo="online-invitado" aria-pressed="false">
+                    <strong>Online · Unirse</strong>
+                    <small>P2P · invitado</small>
+                </button>
+            </div>
+            <div id="acciones-mapa" class="acciones-pantalla"></div>
+            <p class="ayuda">Flechas/WASD para mover · Mouse o dedo para apuntar<br>Espacio para disparar · P o Escape para pausar · M para silenciar</p>
+        </section>
+
+        <section id="pantalla-sala" class="pantalla oculta" aria-label="Sala online">
+            <h2 id="sala-titulo">SALA ONLINE</h2>
+            <div class="sala-panel">
+                <div class="sala-fila">
+                    <span id="sala-estado" class="sala-estado" data-estado="inactiva">Desconectado</span>
+                    <span id="sala-latencia" class="sala-latencia oculto">Ping 0 ms</span>
+                </div>
+                <p id="sala-mensaje" class="sala-mensaje"></p>
+
+                <label id="sala-bloque-nivel" class="sala-campo">
+                    <span>Mapa de la partida</span>
+                    <select id="sala-nivel" aria-label="Mapa de la partida online"></select>
+                </label>
+
+                <div id="sala-bloque-host" class="sala-bloque">
+                    <div class="sala-fila">
+                        <button type="button" class="boton-menu" data-sala="crear">1 · Generar oferta</button>
+                    </div>
+                    <label class="sala-campo">
+                        <span>Pasale este código al otro jugador</span>
+                        <textarea id="sala-oferta" class="sala-codigo" readonly placeholder="La oferta aparece acá..."></textarea>
+                    </label>
+                    <div class="sala-fila">
+                        <button type="button" class="boton-menu" data-sala="copiar-oferta">Copiar oferta</button>
+                    </div>
+                    <label class="sala-campo">
+                        <span>2 · Pegá la respuesta que te devolvió</span>
+                        <textarea id="sala-respuesta-entrada" class="sala-codigo" placeholder="Pegá acá la respuesta del invitado..."></textarea>
+                    </label>
+                    <div class="sala-fila">
+                        <button type="button" class="boton-menu" data-sala="conectar">3 · Conectar</button>
+                        <button type="button" class="boton-menu" data-sala="iniciar" disabled>Iniciar partida</button>
+                    </div>
+                </div>
+
+                <div id="sala-bloque-invitado" class="sala-bloque">
+                    <label class="sala-campo">
+                        <span>1 · Pegá la oferta del anfitrión</span>
+                        <textarea id="sala-oferta-entrada" class="sala-codigo" placeholder="Pegá acá la oferta del anfitrión..."></textarea>
+                    </label>
+                    <div class="sala-fila">
+                        <button type="button" class="boton-menu" data-sala="unirse">2 · Generar respuesta</button>
+                    </div>
+                    <label class="sala-campo">
+                        <span>Devolvele este código al anfitrión</span>
+                        <textarea id="sala-respuesta" class="sala-codigo" readonly placeholder="La respuesta aparece acá..."></textarea>
+                    </label>
+                    <div class="sala-fila">
+                        <button type="button" class="boton-menu" data-sala="copiar-respuesta">Copiar respuesta</button>
+                    </div>
+                    <p class="sala-mensaje">Cuando el anfitrión conecte y arranque, la partida se inicia sola.</p>
+                </div>
+
+                <div class="sala-fila">
+                    <button type="button" class="boton-menu" data-sala="reconectar">Reconectar</button>
+                    <button type="button" class="boton-menu" data-sala="cancelar">Volver al menú</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="pantalla-pausa" class="pantalla oculta" aria-label="Pausa">
+            <h2>PAUSA</h2>
+            <div class="acciones-pantalla">
+                <button type="button" class="boton-menu" data-menu="reanudar">Continuar</button>
+                <button type="button" class="boton-menu" data-menu="menu">Volver al menú</button>
+            </div>
+        </section>
+
+        <section id="pantalla-mejoras" class="pantalla oculta" aria-label="Mejoras entre oleadas">
+            <h2>MEJORÁ TU TANQUE</h2>
+            <p class="subtitulo">Elegí una mejora para la próxima oleada</p>
+            <div id="opciones-mejoras" class="opciones-mejoras"></div>
+        </section>
+
+        <section id="pantalla-fin" class="pantalla oculta" aria-label="Fin de la partida">
+            <h2 id="titulo-fin">DESTRUIDO</h2>
+            <p id="resumen-fin" class="subtitulo"></p>
+            <div class="acciones-pantalla">
+                <button type="button" class="boton-menu" data-menu="reintentar">Reintentar</button>
+                <button type="button" class="boton-menu oculto" id="boton-reconectar-fin" data-menu="reconectar">Volver a la sala</button>
+                <button type="button" class="boton-menu" data-menu="menu">Menú principal</button>
+            </div>
+        </section>
+    </main>
+
+    <noscript>Este juego necesita JavaScript habilitado.</noscript>
+
+    <script src="lib/phaser.min.js"></script>
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>

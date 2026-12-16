@@ -1,0 +1,11 @@
+{
+    "name": "battle-tank",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "description": "Battle Tank: arena de tanques en HTML5 con Phaser.",
+    "scripts": {
+        "test": "node --test pruebas",
+        "serve": "npx --yes http-server -p 8080 -c-1"
+    }
+}

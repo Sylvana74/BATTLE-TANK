@@ -1,0 +1,122 @@
+/**
+ * Protocolo de red del juego.
+ *
+ * Mensajes JSON sobre un canal de datos WebRTC:
+ *  - hola:    host → invitado al conectar (nivel y versión).
+ *  - entrada: invitado → host con el estado de sus controles.
+ *  - estado:  host → invitado con el snapshot del mundo (20 Hz).
+ *  - ping/pong: medición de ida y vuelta.
+ *
+ * Este módulo no depende del DOM: solo serializa y valida.
+ */
+
+export const VERSION_PROTOCOLO = 1;
+
+export const TIPOS_MENSAJE = Object.freeze({
+    HOLA: 'hola',
+    ENTRADA: 'entrada',
+    ESTADO: 'estado',
+    PING: 'ping',
+    PONG: 'pong'
+});
+
+/** Estado de entrada vacío. */
+export function entradaVacia() {
+    return {
+        adelante: false,
+        atras: false,
+        girarIzquierda: false,
+        girarDerecha: false,
+        disparar: false
+    };
+}
+
+/**
+ * Normaliza una entrada recibida: solo booleanos conocidos.
+ * @param {object} datos
+ * @returns {{adelante: boolean, atras: boolean, girarIzquierda: boolean, girarDerecha: boolean, disparar: boolean}}
+ */
+export function normalizarEntrada(datos) {
+    const entrada = entradaVacia();
+    if (!datos || typeof datos !== 'object') {
+        return entrada;
+    }
+
+    for (const clave of Object.keys(entrada)) {
+        entrada[clave] = Boolean(datos[clave]);
+    }
+
+    return entrada;
+}
+
+/**
+ * Redondea para achicar los snapshots sin perder precisión visible.
+ * @param {number} valor
+ * @param {number} decimales
+ * @returns {number}
+ */
+export function redondear(valor, decimales = 1) {
+    if (!Number.isFinite(valor)) {
+        return 0;
+    }
+    const factor = 10 ** Math.max(0, Math.min(3, Math.floor(decimales)));
+    return Math.round(valor * factor) / factor;
+}
+
+/**
+ * @param {string} tipo
+ * @param {object} datos
+ * @returns {object}
+ */
+export function crearMensaje(tipo, datos = {}) {
+    return { tipo, version: VERSION_PROTOCOLO, ...datos };
+}
+
+/**
+ * @param {object} mensaje
+ * @returns {string} JSON listo para enviar ('' si no se puede serializar)
+ */
+export function serializarMensaje(mensaje) {
+    try {
+        return JSON.stringify(mensaje);
+    } catch {
+        return '';
+    }
+}
+
+/**
+ * @param {string} texto
+ * @returns {object|null} mensaje parseado o null si es inválido
+ */
+export function parsearMensaje(texto) {
+    if (typeof texto !== 'string' || texto.length === 0) {
+        return null;
+    }
+
+    try {
+        const datos = JSON.parse(texto);
+        if (!datos || typeof datos !== 'object' || typeof datos.tipo !== 'string') {
+            return null;
+        }
+        return datos;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Valida la forma mínima de un snapshot de estado.
+ * @param {object} datos
+ * @returns {boolean}
+ */
+export function esSnapshotValido(datos) {
+    return Boolean(datos) &&
+        typeof datos === 'object' &&
+        Number.isFinite(datos.t) &&
+        Array.isArray(datos.jugadores) &&
+        Array.isArray(datos.enemigos) &&
+        Array.isArray(datos.balas) &&
+        Array.isArray(datos.powerUps) &&
+        Boolean(datos.hud) &&
+        typeof datos.hud === 'object';
+}

@@ -1,0 +1,119 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    VERSION_PROTOCOLO,
+    TIPOS_MENSAJE,
+    entradaVacia,
+    normalizarEntrada,
+    redondear,
+    crearMensaje,
+    serializarMensaje,
+    parsearMensaje,
+    esSnapshotValido
+} from '../src/infraestructura/red/protocoloRed.js';
+
+test('entradaVacia devuelve todos los controles en false', () => {
+    const entrada = entradaVacia();
+    assert.deepEqual(Object.keys(entrada).sort(), [
+        'adelante',
+        'atras',
+        'disparar',
+        'girarDerecha',
+        'girarIzquierda'
+    ]);
+    assert.ok(Object.values(entrada).every((valor) => valor === false));
+});
+
+test('normalizarEntrada convierte valores truthy a booleanos', () => {
+    const entrada = normalizarEntrada({
+        adelante: 1,
+        atras: 0,
+        girarIzquierda: 'si',
+        girarDerecha: null,
+        disparar: true,
+        extra: 'ignorado'
+    });
+
+    assert.deepEqual(entrada, {
+        adelante: true,
+        atras: false,
+        girarIzquierda: true,
+        girarDerecha: false,
+        disparar: true
+    });
+    assert.equal('extra' in entrada, false);
+});
+
+test('normalizarEntrada tolera datos inválidos', () => {
+    assert.deepEqual(normalizarEntrada(null), entradaVacia());
+    assert.deepEqual(normalizarEntrada('hola'), entradaVacia());
+    assert.deepEqual(normalizarEntrada(undefined), entradaVacia());
+});
+
+test('redondear recorta decimales y sanea valores no finitos', () => {
+    assert.equal(redondear(12.3456, 1), 12.3);
+    assert.equal(redondear(12.3456, 2), 12.35);
+    assert.equal(redondear(1.23456, 9), 1.235);
+    assert.equal(redondear(Number.NaN), 0);
+    assert.equal(redondear(Infinity), 0);
+});
+
+test('crearMensaje incluye tipo y versión de protocolo', () => {
+    const mensaje = crearMensaje(TIPOS_MENSAJE.HOLA, { nivel: 'bosque-claro' });
+
+    assert.equal(mensaje.tipo, 'hola');
+    assert.equal(mensaje.version, VERSION_PROTOCOLO);
+    assert.equal(mensaje.nivel, 'bosque-claro');
+});
+
+test('serializar y parsear un mensaje hacen ida y vuelta', () => {
+    const original = crearMensaje(TIPOS_MENSAJE.PING, { t: 123456789 });
+
+    assert.deepEqual(parsearMensaje(serializarMensaje(original)), original);
+});
+
+test('serializarMensaje devuelve vacío ante ciclos', () => {
+    const ciclico = {};
+    ciclico.yo = ciclico;
+
+    assert.equal(serializarMensaje(ciclico), '');
+});
+
+test('parsearMensaje rechaza entradas inválidas', () => {
+    assert.equal(parsearMensaje(''), null);
+    assert.equal(parsearMensaje(null), null);
+    assert.equal(parsearMensaje('no es json'), null);
+    assert.equal(parsearMensaje('{}'), null);
+    assert.equal(parsearMensaje('{"tipo": 42}'), null);
+    assert.equal(parsearMensaje('{"tipo": "estado"}').tipo, 'estado');
+});
+
+test('esSnapshotValido acepta un snapshot completo', () => {
+    const snapshot = {
+        t: Date.now(),
+        jugadores: [],
+        enemigos: [],
+        balas: [],
+        powerUps: [],
+        hud: { oleada: 1 }
+    };
+
+    assert.equal(esSnapshotValido(snapshot), true);
+});
+
+test('esSnapshotValido rechaza snapshots incompletos', () => {
+    const valido = {
+        t: 1,
+        jugadores: [],
+        enemigos: [],
+        balas: [],
+        powerUps: [],
+        hud: {}
+    };
+
+    assert.equal(esSnapshotValido(null), false);
+    assert.equal(esSnapshotValido({ ...valido, hud: null }), false);
+    assert.equal(esSnapshotValido({ ...valido, balas: 'x' }), false);
+    assert.equal(esSnapshotValido({ ...valido, t: 'ahora' }), false);
+    assert.equal(esSnapshotValido({ ...valido, enemigos: undefined }), false);
+});
