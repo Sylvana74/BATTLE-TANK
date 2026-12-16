@@ -11,7 +11,7 @@ Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), de
 * **Supervivencia (1 Jugador):** Enfrentá oleadas progresivas de tanques enemigos, recolectá recursos y mejorá tu blindaje, velocidad y armamento entre rondas.
 * **Duelo 1v1:** Combate directo por rondas y vidas con aparición dinámica de *power-ups* en el campo de batalla.
 * **Co-op Local (2 Jugadores):** Partida cooperativa en la misma computadora utilizando teclado dividido.
-* **Multijugador Online P2P:** Creación y unión a salas remotas en tiempo real mediante conexión *peer-to-peer* (WebRTC / PeerJS) usando códigos de sala sin necesidad de servidor dedicado.
+* **Multijugador Online P2P:** Creación y unión a salas remotas en tiempo real mediante conexión *peer-to-peer* (WebRTC / PeerJS) usando códigos de sala sin necesidad de servidor dedicado.  
 
 ---
 
