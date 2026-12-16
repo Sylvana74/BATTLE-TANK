@@ -497,6 +497,25 @@ export class ControladorPartida {
         this.#ocultarTutorial();
     }
 
+    #toggleTutorial() {
+        const tutorialGuardado = leerTutorialGuardado(this.#escena.sys.game.localStorage);
+
+        if (tutorialGuardado && tutorialGuardado.completado) {
+            // Tutorial ya completado, ocultar si está visible
+            this.#ocultarTutorial();
+            return;
+        }
+
+        if (this.#tutorialPaso >= 3) {
+            // En proceso pero marcado como completado, reiniciar
+            this.#saltarTutorial();
+            return;
+        }
+
+        // Tutorial no completado, mostrar
+        this.#mostrarTutorial();
+    }
+
     #crearJugador2() {
         const base = this.#nivel.jugador;
         const x = Math.min(ANCHO_MUNDO - RADIO_TANQUE, Math.max(RADIO_TANQUE, base.x + 110));
