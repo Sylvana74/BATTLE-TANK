@@ -14,3 +14,4 @@ export const ANCHO_MUNDO = 1920;
 export const ALTO_MUNDO = 1280;
 export const COLOR_FONDO = '#0b1220';
 export const COLOR_TEXTO = '#eaf4ff';
+export const COLOR_ALERTA_SIN_MUNICION = '#ff7a45';

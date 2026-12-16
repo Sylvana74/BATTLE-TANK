@@ -116,6 +116,8 @@ export class ControladorPartida {
     #avisoOleadaPendiente;
     #ultimaOleadaIniciada;
     #detectorAvisoOleada;
+    #avisoSinMunicionPendiente;
+    #intentoDisparoSinMunicionAnterior;
 
     constructor(escena, nivel = null, audio = null, modo = 'supervivencia') {
         this.#escena = escena;
@@ -147,6 +149,8 @@ export class ControladorPartida {
         this.#avisoOleadaPendiente = null;
         this.#ultimaOleadaIniciada = 0;
         this.#detectorAvisoOleada = crearDetectorAvisoOleada();
+        this.#avisoSinMunicionPendiente = false;
+        this.#intentoDisparoSinMunicionAnterior = false;
         this.#jugador2 = null;
         this.#entradaJugador2 = null;
         this.#puntoCamara = null;
@@ -640,6 +644,8 @@ export class ControladorPartida {
             return false;
         }
         this.#estado = 'pausa';
+        this.#avisoSinMunicionPendiente = false;
+        this.#intentoDisparoSinMunicionAnterior = false;
         return true;
     }
 
@@ -649,12 +655,15 @@ export class ControladorPartida {
             return false;
         }
         this.#estado = 'jugando';
+        this.#intentoDisparoSinMunicionAnterior = false;
         return true;
     }
 
     /** Deja la partida en modo menú principal. */
     irAlMenu() {
         this.#estado = 'menu';
+        this.#avisoSinMunicionPendiente = false;
+        this.#intentoDisparoSinMunicionAnterior = false;
     }
 
     /**
@@ -706,6 +715,8 @@ export class ControladorPartida {
             return;
         }
 
+        this.#avisoSinMunicionPendiente = false;
+
         if (this.#rolRed === 'invitado') {
             this.#actualizarInvitado(dt);
             return;
@@ -720,6 +731,7 @@ export class ControladorPartida {
         this.#aplicarApuntadoJoystick(dt);
 
         const entradas = this.#fusionarEntradas();
+        this.#registrarIntentoDisparoSinMunicion(entradas);
         this.#tanque.actualizar(dt, entradas);
 
         let entradas2 = null;
@@ -880,6 +892,26 @@ export class ControladorPartida {
         }
 
         this.#anguloApuntado = null;
+    }
+
+    /**
+     * Marca el instante en que el jugador intenta disparar sin munición para
+     * que el HUD lo resalte brevemente. Solo avisa en la transición a ese
+     * estado, no en cada frame mientras se mantiene presionado el disparo.
+     * @param {{disparar?: boolean}|null|undefined} entradas
+     */
+    #registrarIntentoDisparoSinMunicion(entradas) {
+        const intenta = Boolean(entradas?.disparar);
+        const sinMunicion = Boolean(this.#tanque) &&
+            !this.#tanque.estaDestruido &&
+            this.#tanque.arma.municionActual <= 0;
+        const intentoVacio = intenta && sinMunicion;
+
+        if (intentoVacio && !this.#intentoDisparoSinMunicionAnterior) {
+            this.#avisoSinMunicionPendiente = true;
+        }
+
+        this.#intentoDisparoSinMunicionAnterior = intentoVacio;
     }
 
     #fusionarEntradas() {
@@ -1677,13 +1709,16 @@ export class ControladorPartida {
     }
 
     #actualizarInvitado(dt) {
+        const entradas = this.#fusionarEntradas();
+        this.#registrarIntentoDisparoSinMunicion(entradas);
+
         this.#tiempoEnvioEntrada += dt;
         if (this.#tiempoEnvioEntrada >= INTERVALO_ENTRADA) {
             this.#tiempoEnvioEntrada = 0;
             this.#secuenciaEntrada += 1;
             obtenerSesion().canal?.enviar(crearMensaje(TIPOS_MENSAJE.ENTRADA, {
                 secuencia: this.#secuenciaEntrada,
-                entrada: this.#fusionarEntradas()
+                entrada: entradas
             }));
         }
 
@@ -2034,6 +2069,17 @@ export class ControladorPartida {
         const aviso = this.#avisoOleadaPendiente;
         this.#avisoOleadaPendiente = null;
         return aviso ? { ...aviso } : null;
+    }
+
+    /**
+     * Devuelve y limpia si en este frame hubo un intento de disparo sin
+     * munición, para que el HUD muestre el aviso correspondiente.
+     * @returns {boolean}
+     */
+    consumirAvisoSinMunicion() {
+        const aviso = this.#avisoSinMunicionPendiente;
+        this.#avisoSinMunicionPendiente = false;
+        return aviso;
     }
 
     /**

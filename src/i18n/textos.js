@@ -20,7 +20,7 @@ export const TEXTOS = Object.freeze({
         'controles.joystickMovimiento': 'Joystick de movimiento',
         'controles.apuntado': 'Controles de apuntado',
         'controles.joystickApuntado': 'Joystick de apuntado',
-        'controles.pista': 'Izquierdo: mover y girar hacia donde apuntás el dedo · Derecho: apuntar y disparar al empujar al borde',
+        'controles.pista': 'Izquierdo: mover y girar hacia donde apuntás el dedo · Derecho: apuntar en la zona media y disparar al empujar al 68% o más',
 
         'hud.ajustesAudio': 'Ajustes de audio',
         'hud.silenciar': 'Silenciar sonido',
@@ -61,7 +61,7 @@ export const TEXTOS = Object.freeze({
 
         'ayudas.escritorio.linea1': 'Flechas/WASD para mover · Mouse o dedo para apuntar',
         'ayudas.escritorio.linea2': 'Espacio para disparar · P o Escape para pausar · M para silenciar',
-        'ayudas.tactil': 'Joystick izquierdo: mover y girar hacia donde apuntás con el dedo · Joystick derecho: apuntar y disparar al empujar al borde',
+        'ayudas.tactil': 'Joystick izquierdo: mover y girar hacia donde apuntás con el dedo · Joystick derecho: apuntar en la zona media y disparar al empujar al 68% o más',
 
         'mapas.bosque-claro': 'Claro del bosque',
         'mapas.bosque-puesto': 'Puesto avanzado',
@@ -188,7 +188,7 @@ export const TEXTOS = Object.freeze({
         'controles.joystickMovimiento': 'Movement joystick',
         'controles.apuntado': 'Aiming controls',
         'controles.joystickApuntado': 'Aiming joystick',
-        'controles.pista': 'Left: move & turn toward your finger · Right: aim and shoot by pushing to the edge',
+        'controles.pista': 'Left: move & turn toward your finger · Right: aim in the middle zone and shoot at 68% or more',
 
         'hud.ajustesAudio': 'Audio settings',
         'hud.silenciar': 'Mute sound',
@@ -229,7 +229,7 @@ export const TEXTOS = Object.freeze({
 
         'ayudas.escritorio.linea1': 'Arrow keys/WASD to move · Mouse or touch to aim',
         'ayudas.escritorio.linea2': 'Space to shoot · P or Escape to pause · M to mute',
-        'ayudas.tactil': 'Left joystick: move & turn toward your finger · Right joystick: aim and shoot by pushing to the edge',
+        'ayudas.tactil': 'Left joystick: move & turn toward your finger · Right joystick: aim in the middle zone and shoot at 68% or more',
 
         'mapas.bosque-claro': 'Forest Clearing',
         'mapas.bosque-puesto': 'Forward Outpost',

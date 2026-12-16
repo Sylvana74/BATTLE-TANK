@@ -12,6 +12,14 @@ const ESCENA = readFileSync(
     new URL('../src/presentacion/vistas/escenaJuego.js', import.meta.url),
     'utf8'
 );
+const CONTROLADOR = readFileSync(
+    new URL('../src/presentacion/controladores/controladorPartida.js', import.meta.url),
+    'utf8'
+);
+const CONFIG = readFileSync(
+    new URL('../src/configuracionJuego.js', import.meta.url),
+    'utf8'
+);
 
 function bloqueCss(patronInicio) {
     const inicio = CSS.indexOf(patronInicio);
@@ -94,4 +102,18 @@ test('EscenaJuego integra HUD compacto, radar y banner de oleada', () => {
     assert.match(ESCENA, /formatearAvisoOleada\(/);
     assert.match(ESCENA, /#actualizarRadar\(dt\)/);
     assert.match(ESCENA, /INTERVALO_RADAR\s*=\s*1\s*\/\s*15/);
+});
+
+test('el intento de disparo sin munición emite aviso y la escena resalta el HUD', () => {
+    assert.match(CONTROLADOR, /#registrarIntentoDisparoSinMunicion\(/);
+    assert.match(CONTROLADOR, /municionActual <= 0/);
+    assert.match(CONTROLADOR, /consumirAvisoSinMunicion\(\)/);
+    assert.match(ESCENA, /consumirAvisoSinMunicion\?\.\(\)/);
+    assert.match(ESCENA, /DURACION_RESALTADO_SIN_MUNICION\s*=\s*0\.3/);
+    assert.match(ESCENA, /#textoMunicionHud\(\)/);
+    assert.match(
+        ESCENA,
+        /setColor\(activo \? COLOR_ALERTA_SIN_MUNICION : COLOR_TEXTO\)/
+    );
+    assert.match(CONFIG, /COLOR_ALERTA_SIN_MUNICION\s*=\s*'#[0-9a-fA-F]{6}'/);
 });

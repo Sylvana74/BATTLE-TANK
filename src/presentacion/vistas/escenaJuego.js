@@ -18,13 +18,15 @@ import {
     ANCHO_MUNDO,
     ALTO_MUNDO,
     COLOR_FONDO,
-    COLOR_TEXTO
+    COLOR_TEXTO,
+    COLOR_ALERTA_SIN_MUNICION
 } from '../../configuracionJuego.js';
 
 const PASO_GRILLA = 64;
 const INTERVALO_RADAR = 1 / 15;
 const DURACION_ENTRADA_AVISO_MS = 220;
 const DURACION_SALIDA_AVISO_MS = 420;
+const DURACION_RESALTADO_SIN_MUNICION = 0.3;
 
 /** @param {string|null|undefined} valor @returns {'supervivencia'|'duelo'|'coop'|'online-host'|'online-invitado'} */
 function normalizarModo(valor) {
@@ -78,6 +80,8 @@ export class EscenaJuego extends Phaser.Scene {
     #avisoOleadaActual;
     #tweenAvisoOleada;
     #temporizadorAvisoOleada;
+    #destelloSinMunicionRestante;
+    #destelloSinMunicionActivo;
 
     constructor() {
         super('EscenaJuego');
@@ -121,6 +125,8 @@ export class EscenaJuego extends Phaser.Scene {
         this.#avisoOleadaActual = null;
         this.#tweenAvisoOleada = null;
         this.#temporizadorAvisoOleada = null;
+        this.#destelloSinMunicionRestante = 0;
+        this.#destelloSinMunicionActivo = false;
         this.controladorPartida = null;
     }
 
@@ -267,6 +273,7 @@ export class EscenaJuego extends Phaser.Scene {
         this.#sala?.tick(dt);
         this.#actualizarAvisoOleada();
         this.#actualizarRadar(dt);
+        this.#actualizarResaltadoSinMunicion(dt);
         this.#actualizarHud();
         this.#sincronizarPantallas();
     }
@@ -539,6 +546,10 @@ export class EscenaJuego extends Phaser.Scene {
         const vidaDebajoDeBarra = ancho < 440;
 
         this.#hudCompacto = compacto;
+        this.#destelloSinMunicionRestante = 0;
+        this.#destelloSinMunicionActivo = false;
+        this.#textoVida?.setColor(COLOR_TEXTO);
+        this.#textoHud?.setColor(COLOR_TEXTO);
         this.#anchoBarraVida = anchoBarra;
         this.#insetsSeguros = this.#leerInsetsSeguros();
         const anchoDisponible = Math.max(120, ancho - 32 - this.#insetsSeguros.left - this.#insetsSeguros.right);
@@ -904,6 +915,35 @@ export class EscenaJuego extends Phaser.Scene {
                 this.#interfaz.ocultarTodo();
                 break;
         }
+    }
+
+    #textoMunicionHud() {
+        return this.#hudCompacto ? this.#textoVida : this.#textoHud;
+    }
+
+    #actualizarResaltadoSinMunicion(dt) {
+        const intento = Boolean(this.#controlador?.consumirAvisoSinMunicion?.());
+        const transcurrido = Number.isFinite(dt) && dt > 0 ? dt : 0;
+
+        this.#destelloSinMunicionRestante = Math.max(
+            0,
+            this.#destelloSinMunicionRestante - transcurrido
+        );
+        if (intento) {
+            this.#destelloSinMunicionRestante = DURACION_RESALTADO_SIN_MUNICION;
+        }
+
+        const activo = this.#destelloSinMunicionRestante > 0;
+        if (activo === this.#destelloSinMunicionActivo) {
+            return;
+        }
+
+        this.#destelloSinMunicionActivo = activo;
+        const texto = this.#textoMunicionHud();
+        if (!texto) {
+            return;
+        }
+        texto.setColor(activo ? COLOR_ALERTA_SIN_MUNICION : COLOR_TEXTO);
     }
 
     #actualizarHud() {

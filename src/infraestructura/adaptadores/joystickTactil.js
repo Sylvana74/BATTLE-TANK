@@ -20,7 +20,7 @@ export const SUAVIZADO_JOYSTICK = 0.35;
 export const ZONA_MUERTA_APUNTADO = 0.15;
 
 /** Deflexión mínima del joystick derecho para disparar automáticamente. */
-export const UMBRAL_DISPARO_APUNTADO = 0.45;
+export const UMBRAL_DISPARO_APUNTADO = 0.68;
 
 /** Exponente de la curva amortiguada de apuntado (más alto = más precisión). */
 export const CURVA_APUNTADO = 1.8;

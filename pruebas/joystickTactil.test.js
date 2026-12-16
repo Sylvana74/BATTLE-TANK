@@ -150,7 +150,7 @@ test('accionesDesdeVector permite ajustar zona de giro y relación', () => {
 
 test('normalizarApuntado aplica la zona muerta del 15%', () => {
     assert.equal(ZONA_MUERTA_APUNTADO, 0.15);
-    assert.equal(UMBRAL_DISPARO_APUNTADO, 0.45);
+    assert.equal(UMBRAL_DISPARO_APUNTADO, 0.68);
 
     assert.deepEqual(normalizarApuntado(0.1, 0.1), {
         x: 0,
@@ -188,10 +188,11 @@ test('normalizarApuntado aplica una curva amortiguada y conserva la dirección',
     assert.ok(Math.abs(borde.direccionY - 0.8) < 1e-9);
 });
 
-test('normalizarApuntado activa el disparo al superar el 45%', () => {
-    assert.equal(normalizarApuntado(0.44, 0).disparar, false);
-    assert.equal(normalizarApuntado(0.45, 0).disparar, true);
-    assert.equal(normalizarApuntado(0, 0.46).disparar, true);
+test('normalizarApuntado activa el disparo al superar el 68%', () => {
+    assert.equal(normalizarApuntado(0.67, 0).disparar, false);
+    assert.equal(normalizarApuntado(0.68, 0).disparar, true);
+    assert.equal(normalizarApuntado(0, 0.69).disparar, true);
+    assert.equal(normalizarApuntado(0.5, 0).disparar, false);
     assert.equal(normalizarApuntado(0.3, 0, { umbralDisparo: 0.25 }).disparar, true);
     assert.equal(normalizarApuntado(0.1, 0.1).disparar, false);
 });
