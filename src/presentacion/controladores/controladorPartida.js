@@ -7,6 +7,7 @@ import {
     resolverSolapamientoCirculos
 } from '../../dominio/servicios/colisiones.js';
 import { calcularDanioExplosion } from '../../dominio/servicios/explosiones.js';
+import { recompensarBaja } from '../../dominio/servicios/recompensas.js';
 import { PowerUp } from '../../dominio/entidades/powerUp.js';
 import { ReglasSupervivencia } from '../../dominio/modos/reglasSupervivencia.js';
 import { ReglasDuelo } from '../../dominio/modos/reglasDuelo.js';
@@ -118,6 +119,8 @@ export class ControladorPartida {
     #detectorAvisoOleada;
     #avisoSinMunicionPendiente;
     #intentoDisparoSinMunicionAnterior;
+    #recargaHudActiva;
+    #recargarPendiente;
 
     constructor(escena, nivel = null, audio = null, modo = 'supervivencia') {
         this.#escena = escena;
@@ -151,6 +154,8 @@ export class ControladorPartida {
         this.#detectorAvisoOleada = crearDetectorAvisoOleada();
         this.#avisoSinMunicionPendiente = false;
         this.#intentoDisparoSinMunicionAnterior = false;
+        this.#recargaHudActiva = false;
+        this.#recargarPendiente = false;
         this.#jugador2 = null;
         this.#entradaJugador2 = null;
         this.#puntoCamara = null;
@@ -646,6 +651,8 @@ export class ControladorPartida {
         this.#estado = 'pausa';
         this.#avisoSinMunicionPendiente = false;
         this.#intentoDisparoSinMunicionAnterior = false;
+        this.#recargaHudActiva = false;
+        this.#recargarPendiente = false;
         return true;
     }
 
@@ -664,6 +671,8 @@ export class ControladorPartida {
         this.#estado = 'menu';
         this.#avisoSinMunicionPendiente = false;
         this.#intentoDisparoSinMunicionAnterior = false;
+        this.#recargaHudActiva = false;
+        this.#recargarPendiente = false;
     }
 
     /**
@@ -732,12 +741,18 @@ export class ControladorPartida {
 
         const entradas = this.#fusionarEntradas();
         this.#registrarIntentoDisparoSinMunicion(entradas);
+        if (entradas.recargar) {
+            this.solicitarRecargaManual();
+        }
         this.#tanque.actualizar(dt, entradas);
 
         let entradas2 = null;
         if (this.#jugador2) {
             this.#apuntarJugador2();
             entradas2 = this.#fusionarEntradasJugador2();
+            if (entradas2.recargar) {
+                this.#jugador2.tanque.arma.iniciarRecargaManual();
+            }
             this.#jugador2.tanque.actualizar(dt, entradas2);
         }
 
@@ -911,7 +926,48 @@ export class ControladorPartida {
             this.#avisoSinMunicionPendiente = true;
         }
 
+        if (intentoVacio) {
+            // Aviso persistente: el HUD muestra RECARGANDO... hasta recargar.
+            this.#recargaHudActiva = true;
+        }
+
         this.#intentoDisparoSinMunicionAnterior = intentoVacio;
+    }
+
+    /**
+     * Estado de recarga para el HUD: recarga manual en curso o aviso
+     * persistente tras intentar disparar sin munición.
+     * @returns {boolean}
+     */
+    #recargandoHud() {
+        const arma = this.#tanque?.arma;
+        if (!arma) {
+            return false;
+        }
+
+        if (arma.municionActual > 0) {
+            this.#recargaHudActiva = false;
+        }
+
+        return arma.recargando || (this.#recargaHudActiva && arma.municionActual <= 0);
+    }
+
+    /**
+     * Pide la recarga manual rápida del jugador 1 (~1.8 s). En partidas
+     * online el invitado deja una solicitud que se envía con la siguiente
+     * entrada; el anfitrión la aplica sobre el tanque remoto.
+     * @returns {boolean} true si la solicitud se registró o la recarga comenzó
+     */
+    solicitarRecargaManual() {
+        if (this.#rolRed === 'invitado') {
+            this.#recargarPendiente = true;
+            return true;
+        }
+
+        if (!this.#tanque) {
+            return false;
+        }
+        return this.#tanque.arma.iniciarRecargaManual();
     }
 
     #fusionarEntradas() {
@@ -933,7 +989,8 @@ export class ControladorPartida {
             atras: teclado.atras || tactil.atras,
             girarIzquierda: teclado.girarIzquierda || tactil.girarIzquierda,
             girarDerecha: teclado.girarDerecha || tactil.girarDerecha,
-            disparar: teclado.disparar || tactil.disparar || Boolean(apuntado?.disparar)
+            disparar: teclado.disparar || tactil.disparar || Boolean(apuntado?.disparar),
+            recargar: teclado.recargar || tactil.recargar
         };
 
         if (movimiento?.activo) {
@@ -1263,15 +1320,16 @@ export class ControladorPartida {
             return;
         }
 
-        this.#detonarCadena([muro]);
+        this.#detonarCadena([muro], bala.duenoId);
     }
 
     /**
      * Procesa la destrucción de muros y sus explosiones en cadena.
      * Los barriles rojos dañan el área y pueden encadenar otros muros.
      * @param {Array<{entidad: object, sprite: object|null}>} murosIniciales
+     * @param {string|null} duenoId dueño de la bala que inició la cadena
      */
-    #detonarCadena(murosIniciales) {
+    #detonarCadena(murosIniciales, duenoId = null) {
         const cola = [...murosIniciales];
         let pasos = 0;
 
@@ -1310,11 +1368,11 @@ export class ControladorPartida {
             this.#audio?.explosion(entidad.x, entidad.y);
             this.#efectos.sacudirCamara(0.009, 200);
 
-            this.#aplicarExplosionEnArea(entidad, config, cola);
+            this.#aplicarExplosionEnArea(entidad, config, cola, duenoId);
         }
     }
 
-    #aplicarExplosionEnArea(centro, config, cola) {
+    #aplicarExplosionEnArea(centro, config, cola, duenoId = null) {
         const danioEn = (x, y) => calcularDanioExplosion(
             Math.hypot(x - centro.x, y - centro.y),
             { radio: config.radio, danioMaximo: config.danioMaximo }
@@ -1349,7 +1407,7 @@ export class ControladorPartida {
             const accion = this.#modo
                 ? this.#modo.alEliminarEnemigo(this.#contextoModo())
                 : null;
-            this.#procesarMuerteEnemigo(item, accion);
+            this.#procesarMuerteEnemigo(item, accion, duenoId);
         }
 
         for (const otro of this.#muros) {
@@ -1388,15 +1446,18 @@ export class ControladorPartida {
             ? this.#modo.alEliminarEnemigo(this.#contextoModo())
             : null;
 
-        this.#procesarMuerteEnemigo(item, accion);
+        this.#procesarMuerteEnemigo(item, accion, bala.duenoId);
     }
 
-    #procesarMuerteEnemigo(item, accion) {
+    #procesarMuerteEnemigo(item, accion, duenoId = null) {
         if (accion?.tipo === 'respawn') {
             item.contenedor.setVisible(false);
             item.barra.setVisible(false);
             return;
         }
+
+        // +4 balas al tanque que provocó la baja (el enemigo no recibe nada).
+        recompensarBaja(duenoId, this.#tanquesJugadores());
 
         item.contenedor.destroy();
         item.barra.destroy();
@@ -1718,8 +1779,12 @@ export class ControladorPartida {
             this.#secuenciaEntrada += 1;
             obtenerSesion().canal?.enviar(crearMensaje(TIPOS_MENSAJE.ENTRADA, {
                 secuencia: this.#secuenciaEntrada,
-                entrada: entradas
+                entrada: {
+                    ...entradas,
+                    recargar: entradas.recargar || this.#recargarPendiente
+                }
             }));
+            this.#recargarPendiente = false;
         }
 
         this.#actualizarPing(dt);
@@ -1762,6 +1827,8 @@ export class ControladorPartida {
             torreta: redondear(candidato.tanque.anguloTorreta),
             vida: redondear(candidato.tanque.vidaActual),
             municion: candidato.tanque.arma.municionActual,
+            recargando: candidato.tanque.arma.recargando,
+            recargaManual: redondear(candidato.tanque.arma.segundosRecargaManual, 2),
             visible: !candidato.tanque.estaDestruido
         }));
 
@@ -1843,6 +1910,9 @@ export class ControladorPartida {
             candidato.tanque.sincronizar(datos);
             if (Number.isFinite(datos.municion)) {
                 candidato.tanque.arma.ajustarMunicion(datos.municion);
+            }
+            if (Number.isFinite(datos.recargaManual)) {
+                candidato.tanque.arma.ajustarRecargaManual(datos.recargaManual);
             }
 
             const contenedor = candidato.esJugador2
@@ -1995,6 +2065,7 @@ export class ControladorPartida {
         return {
             municionActual: this.#tanque ? this.#tanque.arma.municionActual : 0,
             municionMaxima: this.#tanque ? this.#tanque.arma.municionMaxima : 0,
+            recargando: this.#recargandoHud(),
             vidaActual: this.#tanque ? this.#tanque.vidaActual : 0,
             vidaMaxima: this.#tanque ? this.#tanque.vidaMaxima : 0,
             blindaje: this.#tanque ? this.#tanque.blindaje : 0,
@@ -2123,6 +2194,8 @@ export class ControladorPartida {
     }
 
     destruir() {
+        this.#recargaHudActiva = false;
+        this.#recargarPendiente = false;
         if (this.#entradaTeclado) {
             this.#entradaTeclado.destruir();
         }
@@ -2178,6 +2251,7 @@ function estadoVacio() {
         atras: false,
         girarIzquierda: false,
         girarDerecha: false,
-        disparar: false
+        disparar: false,
+        recargar: false
     };
 }

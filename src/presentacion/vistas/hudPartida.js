@@ -23,6 +23,13 @@ function bonificacionesTexto(hud, t) {
     ].filter(Boolean).join(' · ');
 }
 
+function conRecarga(texto, resumen, t) {
+    if (!resumen.recargando) {
+        return texto;
+    }
+    return `${texto} · ${t('hud.recargando')}`;
+}
+
 function construirEscritorio(resumen, t, mapa) {
     const hud = resumen.modoHud ?? {};
     const bonificaciones = bonificacionesTexto(hud, t);
@@ -32,10 +39,14 @@ function construirEscritorio(resumen, t, mapa) {
     if (resumen.modo === 'duelo') {
         lineas.push(
             t('hud.duelo.linea1', { mapa }),
-            t('hud.duelo.municion', {
-                actual: resumen.municionActual,
-                maxima: resumen.municionMaxima
-            }),
+            conRecarga(
+                t('hud.duelo.municion', {
+                    actual: resumen.municionActual,
+                    maxima: resumen.municionMaxima
+                }),
+                resumen,
+                t
+            ),
             t('hud.duelo.jugador', {
                 kills: hud.killsJugador,
                 objetivo: hud.killsParaGanar,
@@ -59,12 +70,16 @@ function construirEscritorio(resumen, t, mapa) {
     } else {
         lineas.push(
             t('hud.supervivencia.linea1', { mapa }),
-            t('hud.supervivencia.linea2', {
-                municionActual: resumen.municionActual,
-                municionMaxima: resumen.municionMaxima,
-                oleada: hud.oleada,
-                totalOleadas: hud.totalOleadas
-            }),
+            conRecarga(
+                t('hud.supervivencia.linea2', {
+                    municionActual: resumen.municionActual,
+                    municionMaxima: resumen.municionMaxima,
+                    oleada: hud.oleada,
+                    totalOleadas: hud.totalOleadas
+                }),
+                resumen,
+                t
+            ),
             t('hud.supervivencia.linea3', {
                 enemigos: hud.enemigosRestantes,
                 puntos: resumen.puntuacion
@@ -96,12 +111,16 @@ function construirEscritorio(resumen, t, mapa) {
 
 function construirCompacto(resumen, t) {
     const hud = resumen.modoHud ?? {};
-    const textoVida = t('hud.compacto.vidaMunicion', {
-        vidaActual: fijo(resumen.vidaActual),
-        vidaMaxima: fijo(resumen.vidaMaxima),
-        municionActual: entero(resumen.municionActual),
-        municionMaxima: entero(resumen.municionMaxima)
-    });
+    const textoVida = conRecarga(
+        t('hud.compacto.vidaMunicion', {
+            vidaActual: fijo(resumen.vidaActual),
+            vidaMaxima: fijo(resumen.vidaMaxima),
+            municionActual: entero(resumen.municionActual),
+            municionMaxima: entero(resumen.municionMaxima)
+        }),
+        resumen,
+        t
+    );
 
     if (resumen.modo === 'duelo') {
         return {

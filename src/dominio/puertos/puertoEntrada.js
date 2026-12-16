@@ -7,7 +7,7 @@
 export class PuertoEntrada {
     /**
      * Devuelve el estado actual de los controles.
-     * @returns {{adelante: boolean, atras: boolean, girarIzquierda: boolean, girarDerecha: boolean, disparar: boolean}}
+     * @returns {{adelante: boolean, atras: boolean, girarIzquierda: boolean, girarDerecha: boolean, disparar: boolean, recargar: boolean}}
      */
     obtenerEstado() {
         throw new Error('obtenerEstado() debe ser implementado por el adaptador');

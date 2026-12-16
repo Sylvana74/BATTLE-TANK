@@ -196,6 +196,51 @@ test('el HUD de escritorio de duelo mantiene munición, marcador, bonificaciones
     ]);
 });
 
+test('el HUD añade RECARGANDO... a la línea de munición cuando el arma recarga', () => {
+    const escritorio = construirTextosHud({
+        resumen: resumenSupervivencia({ recargando: true }),
+        t: tDe('es'),
+        compacto: false,
+        mapa: 'Claro del bosque'
+    });
+    assert.equal(
+        escritorio.textoHud.split('\n')[1],
+        'Munición 12/40 · Oleada 2/5 · RECARGANDO...'
+    );
+    assert.equal(escritorio.textoHud.split('\n').length, 3, 'no agrega líneas');
+
+    const en = construirTextosHud({
+        resumen: resumenSupervivencia({ recargando: true }),
+        t: tDe('en'),
+        compacto: false,
+        mapa: 'Forest Clearing'
+    });
+    assert.equal(en.textoHud.split('\n')[1], 'Ammo 12/40 · Wave 2/5 · RELOADING...');
+
+    const compacto = construirTextosHud({
+        resumen: resumenSupervivencia({ recargando: true }),
+        t: tDe('es'),
+        compacto: true
+    });
+    assert.equal(compacto.textoVida, '85/100 · Munición 12/40 · RECARGANDO...');
+
+    const duelo = construirTextosHud({
+        resumen: resumenDuelo({ recargando: true }),
+        t: tDe('es'),
+        compacto: false,
+        mapa: 'Dunas abiertas'
+    });
+    assert.equal(duelo.textoHud.split('\n')[1], 'Munición 3/10 · RECARGANDO...');
+
+    const quieto = construirTextosHud({
+        resumen: resumenSupervivencia({ recargando: false }),
+        t: tDe('es'),
+        compacto: false,
+        mapa: 'Claro del bosque'
+    });
+    assert.equal(quieto.textoHud.split('\n')[1], 'Munición 12/40 · Oleada 2/5');
+});
+
 test('esHudCompacto es el mismo predicado que usa la disposición del HUD', () => {
     assert.equal(esHudCompacto, esDisposicionCompacta);
     assert.equal(esHudCompacto(390, 844), true);

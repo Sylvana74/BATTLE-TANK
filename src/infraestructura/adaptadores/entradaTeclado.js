@@ -10,7 +10,8 @@ export const MAPEO_COMPLETO = Object.freeze({
     KeyA: 'girarIzquierda',
     ArrowRight: 'girarDerecha',
     KeyD: 'girarDerecha',
-    Space: 'disparar'
+    Space: 'disparar',
+    KeyR: 'recargar'
 });
 
 /** Jugador 1 en teclado dividido: flechas + Espacio. */
@@ -19,7 +20,8 @@ export const MAPEO_JUGADOR_1 = Object.freeze({
     ArrowDown: 'atras',
     ArrowLeft: 'girarIzquierda',
     ArrowRight: 'girarDerecha',
-    Space: 'disparar'
+    Space: 'disparar',
+    KeyR: 'recargar'
 });
 
 /** Jugador 2 en teclado dividido: WASD + Enter. */
@@ -101,6 +103,7 @@ function estadoVacio() {
         atras: false,
         girarIzquierda: false,
         girarDerecha: false,
-        disparar: false
+        disparar: false,
+        recargar: false
     };
 }

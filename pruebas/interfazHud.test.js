@@ -16,6 +16,10 @@ const CONTROLADOR = readFileSync(
     new URL('../src/presentacion/controladores/controladorPartida.js', import.meta.url),
     'utf8'
 );
+const HUD = readFileSync(
+    new URL('../src/presentacion/vistas/hudPartida.js', import.meta.url),
+    'utf8'
+);
 const CONFIG = readFileSync(
     new URL('../src/configuracionJuego.js', import.meta.url),
     'utf8'
@@ -116,4 +120,21 @@ test('el intento de disparo sin munición emite aviso y la escena resalta el HUD
         /setColor\(activo \? COLOR_ALERTA_SIN_MUNICION : COLOR_TEXTO\)/
     );
     assert.match(CONFIG, /COLOR_ALERTA_SIN_MUNICION\s*=\s*'#[0-9a-fA-F]{6}'/);
+});
+
+test('el aviso sin munición persiste como RECARGANDO y el toque en el HUD recarga', () => {
+    assert.match(CONTROLADOR, /#recargaHudActiva\s*=\s*true/);
+    assert.match(CONTROLADOR, /#recargandoHud\(\)/);
+    assert.match(CONTROLADOR, /arma\.recargando \|\| \(this\.#recargaHudActiva/);
+    assert.match(CONTROLADOR, /recargando:\s*this\.#recargandoHud\(\)/);
+    assert.match(CONTROLADOR, /solicitarRecargaManual\(\)\s*\{/);
+    assert.match(CONTROLADOR, /iniciarRecargaManual\(\)/);
+
+    assert.match(ESCENA, /#alPulsarPuntero/);
+    assert.match(ESCENA, /#tocarZonaHud\(/);
+    assert.match(ESCENA, /solicitarRecargaManual\?\.\(\)/);
+    assert.match(ESCENA, /input\.on\('pointerdown', this\.#alPulsarPuntero\)/);
+
+    assert.match(HUD, /hud\.recargando/);
+    assert.match(HUD, /function conRecarga\(/);
 });

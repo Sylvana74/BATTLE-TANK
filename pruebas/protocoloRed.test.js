@@ -19,7 +19,8 @@ test('entradaVacia devuelve todos los controles en false', () => {
         'atras',
         'disparar',
         'girarDerecha',
-        'girarIzquierda'
+        'girarIzquierda',
+        'recargar'
     ]);
     assert.ok(Object.values(entrada).every((valor) => valor === false));
 });
@@ -31,6 +32,7 @@ test('normalizarEntrada convierte valores truthy a booleanos', () => {
         girarIzquierda: 'si',
         girarDerecha: null,
         disparar: true,
+        recargar: 1,
         extra: 'ignorado'
     });
 
@@ -39,7 +41,8 @@ test('normalizarEntrada convierte valores truthy a booleanos', () => {
         atras: false,
         girarIzquierda: true,
         girarDerecha: false,
-        disparar: true
+        disparar: true,
+        recargar: true
     });
     assert.equal('extra' in entrada, false);
 });

@@ -66,6 +66,7 @@ export class EscenaJuego extends Phaser.Scene {
     #sondaSegura;
     #alRedimensionar;
     #alApuntarPuntero;
+    #alPulsarPuntero;
     #controladorAtajos;
     #estadoUiAnterior;
     #idioma;
@@ -111,6 +112,7 @@ export class EscenaJuego extends Phaser.Scene {
         this.#sondaSegura = null;
         this.#alRedimensionar = null;
         this.#alApuntarPuntero = null;
+        this.#alPulsarPuntero = null;
         this.#controladorAtajos = null;
         this.#estadoUiAnterior = null;
         this.#idioma = null;
@@ -671,8 +673,60 @@ export class EscenaJuego extends Phaser.Scene {
             this.#controlador.apuntarA(puntero.x, puntero.y);
         };
 
+        // El toque sobre el indicador de vida/munición pide la recarga manual
+        // en lugar de mover la torreta.
+        this.#alPulsarPuntero = (puntero) => {
+            if (this.#tocarZonaHud(puntero)) {
+                this.#controlador.solicitarRecargaManual?.();
+                return;
+            }
+            this.#controlador.apuntarA(puntero.x, puntero.y);
+        };
+
         this.input.on('pointermove', this.#alApuntarPuntero);
-        this.input.on('pointerdown', this.#alApuntarPuntero);
+        this.input.on('pointerdown', this.#alPulsarPuntero);
+    }
+
+    /**
+     * true si el puntero cae sobre el indicador de vida/munición del HUD.
+     * @param {{x: number, y: number}} puntero coordenadas de pantalla
+     * @returns {boolean}
+     */
+    #tocarZonaHud(puntero) {
+        const vida = this.#textoVida;
+        if (!vida || !puntero) {
+            return false;
+        }
+
+        const margen = 8;
+        const bounds = vida.getBounds();
+        const enVida =
+            puntero.x >= bounds.x - margen &&
+            puntero.x <= bounds.x + bounds.width + margen &&
+            puntero.y >= bounds.y - margen &&
+            puntero.y <= bounds.y + bounds.height + margen;
+
+        if (enVida) {
+            return true;
+        }
+
+        if (this.#hudCompacto || !this.#textoHud) {
+            return false;
+        }
+
+        // En escritorio la munición vive en la segunda línea del HUD.
+        const hud = this.#textoHud.getBounds();
+        const lineas = Math.max(1, String(this.#textoHud.text ?? '').split('\n').length);
+        const altoLinea = hud.height / lineas;
+        const yLinea2 = hud.y + altoLinea;
+        const ancho = Math.min(380, hud.width);
+
+        return (
+            puntero.x >= hud.x &&
+            puntero.x <= hud.x + ancho &&
+            puntero.y >= yLinea2 &&
+            puntero.y <= yLinea2 + altoLinea
+        );
     }
 
     #configurarInterfaz() {
@@ -1159,7 +1213,9 @@ export class EscenaJuego extends Phaser.Scene {
 
         if (this.input && this.#alApuntarPuntero) {
             this.input.off('pointermove', this.#alApuntarPuntero);
-            this.input.off('pointerdown', this.#alApuntarPuntero);
+        }
+        if (this.input && this.#alPulsarPuntero) {
+            this.input.off('pointerdown', this.#alPulsarPuntero);
         }
 
         this.#interfaz?.destruir();

@@ -31,6 +31,7 @@ Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), de
 * **Movimiento:** `W` `A` `S` `D` o `Flechas de dirección`
 * **Apuntar:** `Mouse` (o dirección del tanque según modo)
 * **Disparar:** `Clic izquierdo` o `Barra espaciadora`
+* **Recargar:** `R` o tocar/clic sobre el indicador de vida/munición del HUD (recarga manual de ~1.8 s que llena el cargador)
 
 ### Jugador 2 (Co-op Local)
 * **Movimiento:** `Flechas de dirección`
@@ -39,7 +40,8 @@ Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), de
 ### Controles táctiles (móvil / tablet)
 * **Joystick izquierdo:** orienta el tanque hacia la dirección del dedo y avanza de forma proporcional a la inclinación (zona muerta del 15%).
 * **Joystick derecho (Twin-Stick):** apuntar la torreta con zona muerta del 15% y respuesta amortiguada; toda la zona media permite apuntar con precisión y recién al empujarlo al 68% o más hacia el borde se dispara de forma continua en esa dirección mientras se mantenga presionado.
-* **Recarga pasiva:** el arma recupera munición lentamente con el tiempo y acelera la recarga cuando queda poca munición o ninguna, evitando quedarse sin poder disparar durante demasiado tiempo.
+* **Recarga:** el arma recupera munición lentamente con el tiempo, se acelera cuando queda poca munición y recupera aún más rápido con el cargador vacío (una bala cada 0.65 s hasta 8 balas). Tocá el indicador de munición para pedir la recarga manual rápida.
+* Cada baja de enemigo otorga **+4 balas** al tanque cuyo disparo o explosión provocó la muerte.
 * En apaisado los joysticks se muestran compactos y semitransparentes para liberar la arena de juego.
 
 *(Los controles de escritorio con teclado y mouse se mantienen sin cambios).*
@@ -47,7 +49,7 @@ Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), de
 ### HUD, menú y radar
 * **Menú ⋮ (arriba a la derecha):** `Audio` silencia o reactiva todo el sonido (equivalente a `M`), `Controles / Ajustes` abre la ayuda de controles y los volúmenes de general, música y efectos, y `Pausa` detiene la partida (`P` o `Escape`). El menú se cierra al elegir una opción o tocar fuera.
 * **HUD adaptativo:** en escritorio se conserva la barra de vida y el detalle multilínea; en móvil vertical y apaisado se usa un HUD compacto de dos líneas (vida y munición, más oleada/enemigos/puntos o marcador de duelo).
-* **Aviso sin munición:** si intentás disparar con 0 balas, el texto de munición del HUD se resalta brevemente en rojo/naranja mientras el arma recarga.
+* **Aviso sin munición:** si intentás disparar con 0 balas, el texto de munición del HUD se resalta brevemente en naranja y queda el aviso persistente `RECARGANDO...` / `RELOADING...` en la línea de munición hasta que el cargador se rellene.
 * **Radar:** minimapa de `108×108 px` en escritorio y `74×74 px` en móvil/apaisado. Muestra el contorno del mapa, los muros activos, los enemigos rojos, los power-ups (verdes o dorados), el jugador local en celeste y un aliado en celeste claro. Se oculta en las pantallas de menú, pausa, mejoras y fin.
 * **Aviso de oleada:** al comenzar las oleadas 2, 3, 4… aparece un banner central `WAVE n` / `OLEADA n` durante 2 segundos. En modo online también se muestra en ambos clientes.
 * En apaisado de poca altura los joysticks táctiles quedan en `80×80 px`, semitransparentes, y respetan las zonas seguras del dispositivo.

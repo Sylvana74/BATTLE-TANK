@@ -92,6 +92,7 @@ function estadoVacio() {
         atras: false,
         girarIzquierda: false,
         girarDerecha: false,
-        disparar: false
+        disparar: false,
+        recargar: false
     };
 }

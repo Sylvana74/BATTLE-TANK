@@ -60,8 +60,8 @@ export const TEXTOS = Object.freeze({
         'coop.cancelar': 'Cancelar',
 
         'ayudas.escritorio.linea1': 'Flechas/WASD para mover · Mouse o dedo para apuntar',
-        'ayudas.escritorio.linea2': 'Espacio para disparar · P o Escape para pausar · M para silenciar',
-        'ayudas.tactil': 'Joystick izquierdo: mover y girar hacia donde apuntás con el dedo · Joystick derecho: apuntar en la zona media y disparar al empujar al 68% o más',
+        'ayudas.escritorio.linea2': 'Espacio para disparar · R para recargar · P o Escape para pausar · M para silenciar',
+        'ayudas.tactil': 'Joystick izquierdo: mover y girar hacia donde apuntás con el dedo · Joystick derecho: apuntar en la zona media y disparar al empujar al 68% o más · Tocá el indicador de munición para recargar',
 
         'mapas.bosque-claro': 'Claro del bosque',
         'mapas.bosque-puesto': 'Puesto avanzado',
@@ -152,8 +152,8 @@ export const TEXTOS = Object.freeze({
         'fin.volverSala': 'Volver a la sala',
         'fin.menu': 'Menú principal',
 
-        'hud.ayuda.normal': 'Flechas/WASD para mover · Mouse o dedo para apuntar · Espacio para disparar · P o Escape para pausar',
-        'hud.ayuda.coop': 'J1: flechas + mouse + Espacio · J2: WASD + Enter · P o Escape para pausar',
+        'hud.ayuda.normal': 'Flechas/WASD para mover · Mouse o dedo para apuntar · Espacio para disparar · R para recargar · P o Escape para pausar',
+        'hud.ayuda.coop': 'J1: flechas + mouse + Espacio + R · J2: WASD + Enter · P o Escape para pausar',
         'hud.sinNivel': 'Sin nivel',
         'hud.compacto.vidaMunicion': '{vidaActual}/{vidaMaxima} · Munición {municionActual}/{municionMaxima}',
         'hud.compacto.supervivencia': 'O{oleada} · Enemigos {enemigos} · {puntos} pts',
@@ -171,6 +171,7 @@ export const TEXTOS = Object.freeze({
         'hud.roles.invitado': 'Invitado',
         'hud.online': 'Online · {rol}{ping}',
         'hud.ping': ' · Ping {ms} ms',
+        'hud.recargando': 'RECARGANDO...',
 
         'noscript': 'Este juego necesita JavaScript habilitado.'
     }),
@@ -228,8 +229,8 @@ export const TEXTOS = Object.freeze({
         'coop.cancelar': 'Cancel',
 
         'ayudas.escritorio.linea1': 'Arrow keys/WASD to move · Mouse or touch to aim',
-        'ayudas.escritorio.linea2': 'Space to shoot · P or Escape to pause · M to mute',
-        'ayudas.tactil': 'Left joystick: move & turn toward your finger · Right joystick: aim in the middle zone and shoot at 68% or more',
+        'ayudas.escritorio.linea2': 'Space to shoot · R to reload · P or Escape to pause · M to mute',
+        'ayudas.tactil': 'Left joystick: move & turn toward your finger · Right joystick: aim in the middle zone and shoot at 68% or more · Tap the ammo indicator to reload',
 
         'mapas.bosque-claro': 'Forest Clearing',
         'mapas.bosque-puesto': 'Forward Outpost',
@@ -320,8 +321,8 @@ export const TEXTOS = Object.freeze({
         'fin.volverSala': 'Back to room',
         'fin.menu': 'Main menu',
 
-        'hud.ayuda.normal': 'Arrow keys/WASD to move · Mouse or touch to aim · Space to shoot · P or Escape to pause',
-        'hud.ayuda.coop': 'P1: Arrow keys + mouse + Space · P2: WASD + Enter · P or Escape to pause',
+        'hud.ayuda.normal': 'Arrow keys/WASD to move · Mouse or touch to aim · Space to shoot · R to reload · P or Escape to pause',
+        'hud.ayuda.coop': 'P1: Arrow keys + mouse + Space + R · P2: WASD + Enter · P or Escape to pause',
         'hud.sinNivel': 'No level',
         'hud.compacto.vidaMunicion': '{vidaActual}/{vidaMaxima} · Ammo {municionActual}/{municionMaxima}',
         'hud.compacto.supervivencia': 'W{oleada} · Enemies {enemigos} · {puntos} pts',
@@ -339,6 +340,7 @@ export const TEXTOS = Object.freeze({
         'hud.roles.invitado': 'Guest',
         'hud.online': 'Online · {rol}{ping}',
         'hud.ping': ' · Ping {ms} ms',
+        'hud.recargando': 'RELOADING...',
 
         'noscript': 'This game requires JavaScript.'
     })

@@ -27,14 +27,15 @@ export function entradaVacia() {
         atras: false,
         girarIzquierda: false,
         girarDerecha: false,
-        disparar: false
+        disparar: false,
+        recargar: false
     };
 }
 
 /**
  * Normaliza una entrada recibida: solo booleanos conocidos.
  * @param {object} datos
- * @returns {{adelante: boolean, atras: boolean, girarIzquierda: boolean, girarDerecha: boolean, disparar: boolean}}
+ * @returns {{adelante: boolean, atras: boolean, girarIzquierda: boolean, girarDerecha: boolean, disparar: boolean, recargar: boolean}}
  */
 export function normalizarEntrada(datos) {
     const entrada = entradaVacia();
