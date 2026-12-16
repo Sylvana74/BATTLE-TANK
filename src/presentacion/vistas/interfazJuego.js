@@ -138,6 +138,8 @@ export class InterfazJuego {
                 } else if (accion === 'pausa') {
                     this.#alternarPanelAjustes(false);
                     this.#acciones.alPausar?.();
+                } else if (accion === 'tutorial') {
+                    this.#acciones.alToggleTutorial?.();
                 }
                 return;
             }

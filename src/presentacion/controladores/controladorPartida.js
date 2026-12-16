@@ -117,6 +117,9 @@ export class ControladorPartida {
     #avisoOleadaPendiente;
     #ultimaOleadaIniciada;
     #detectorAvisoOleada;
+    #tutorialPaso;
+    #ultimaAccionTutorial;
+    #bannerTutorial;
     #avisoSinMunicionPendiente;
     #intentoDisparoSinMunicionAnterior;
     #recargaHudActiva;
@@ -152,6 +155,9 @@ export class ControladorPartida {
         this.#avisoOleadaPendiente = null;
         this.#ultimaOleadaIniciada = 0;
         this.#detectorAvisoOleada = crearDetectorAvisoOleada();
+        this.#tutorialPaso = 0;
+        this.#ultimaAccionTutorial = 0;
+        this.#bannerTutorial = null;
         this.#avisoSinMunicionPendiente = false;
         this.#intentoDisparoSinMunicionAnterior = false;
         this.#recargaHudActiva = false;
@@ -188,6 +194,7 @@ export class ControladorPartida {
         this.#crearEntradas();
         this.#crearTanque();
         this.#crearVista();
+        this.#crearBannerTutorialHTML();
         if (this.#cantidadJugadores > 1) {
             this.#crearJugador2();
         }
@@ -205,6 +212,12 @@ export class ControladorPartida {
         }
 
         this.#registrarRed();
+
+        // Verificar si el tutorial debe mostrarse en la primera partida
+        const tutorialGuardado = leerTutorialGuardado(this.#escena.sys.game.localStorage);
+        if (!tutorialGuardado || !tutorialGuardado.completado) {
+            this.#mostrarTutorial();
+        }
     }
 
     #crearModo() {
@@ -350,6 +363,138 @@ export class ControladorPartida {
 
         this.#contenedor.add([this.#cuerpo, this.#canon]);
         this.#contenedor.setScale(2);
+    }
+
+    #crearBannerTutorialHTML() {
+        // Crear el banner de tutorial como elemento HTML (consistente con HUD)
+        this.#bannerTutorialHTML = document.createElement('div');
+        this.#bannerTutorialHTML.id = 'banner-tutorial';
+        this.#bannerTutorialHTML.className = 'banner-tutorial oculta';
+        this.#bannerTutorialHTML.setAttribute('aria-label', 'Tutorial');
+        this.#bannerTutorialHTML.setAttribute('role', 'alert');
+
+        this.#bannerTutorialHTML.innerHTML = `
+            <div class="banner-contenido">
+                <span class="banner-paso" data-paso="1">Paso 1/3: Mover el tanque</span>
+                <span class="banner-paso oculta" data-paso="2">Paso 2/3: Disparar</span>
+                <span class="banner-paso oculta" data-paso="3">Paso 3/3: Recargar munición (R) o tocar el indicador</span>
+                <button class="boton-saltar" aria-label="Saltar / Skip tutorial">Saltar / Skip</button>
+            </div>
+        `;
+
+        // Insertar después del pista-apuntado (que está después del minimapa)
+        const pistaApuntado = document.getElementById('pista-apuntado');
+        if (pistaApuntado && pistaApuntado.parentNode) {
+            pistaApuntado.parentNode.insertBefore(this.#bannerTutorialHTML, pistaApuntado.nextSibling);
+        } else {
+            document.body.appendChild(this.#bannerTutorialHTML);
+        }
+    }
+
+    #mostrarTutorial() {
+        if (!this.#bannerTutorialHTML) {
+            return;
+        }
+        this.#bannerTutorialHTML.classList.remove('oculta');
+        this.#bannerTutorialHTML.style.display = 'flex';
+    }
+
+    #ocultarTutorial() {
+        if (!this.#bannerTutorialHTML) {
+            return;
+        }
+        this.#bannerTutorialHTML.classList.add('oculta');
+        this.#bannerTutorialHTML.style.display = 'none';
+    }
+
+    #saltarTutorial() {
+        this.#ocultarTutorial();
+        guardarTutorial(this.#escena.sys.game.localStorage, true);
+        this.#tutorialPaso = 0;
+    }
+
+    #actualizarTutorial(dt) {
+        if (this.#tutorialPaso >= 3) {
+            return;
+        }
+
+        const ahora = performance.now();
+        const umbral = 500;
+
+        // Verificar si pasó suficiente tiempo desde la última acción
+        if (ahora - this.#ultimaAccionTutorial < umbral) {
+            return;
+        }
+
+        // Paso 1: Tanque se mueve
+        if (this.#tutorialPaso === 1) {
+            const entradas = this.#fusionarEntradas();
+            const estaMoviendo =
+                (entradas.adelante || entradas.atras || entradas.girarIzquierda || entradas.girarDerecha) &&
+                !this.#tanque.estaDestruido;
+
+            if (estaMoviendo) {
+                this.#tutorialPaso = 2;
+                this.#ultimaAccionTutorial = ahora;
+                this.#actualizarBannerPaso(2);
+            }
+            return;
+        }
+
+        // Paso 2: Dispara
+        if (this.#tutorialPaso === 2) {
+            const entradas = this.#fusionarEntradas();
+            if (entradas.disparar && this.#tanque.arma.municionActual > 0) {
+                this.#tutorialPaso = 3;
+                this.#ultimaAccionTutorial = ahora;
+                this.#actualizarBannerPaso(3);
+            }
+            return;
+        }
+
+        // Paso 3: Recarga (munición baja + R presionado) O toca el indicador de munición
+        if (this.#tutorialPaso === 3) {
+            const entradas = this.#fusionarEntradas();
+            const municionBaja = this.#tanque && this.#tanque.arma && this.#tanque.arma.municionActual <= 10;
+
+            // Si presionó R y hay munición baja
+            if (entradas.recargar && municionBaja) {
+                this.#tutorialPaso = 4; // completado
+                this.#guardarYOcultarTutorial();
+                return;
+            }
+
+            // Si la munición se acabó sola
+            if (this.#tanque && this.#tanque.arma && this.#tanque.arma.municionActual <= 0) {
+                this.#tutorialPaso = 4; // completado
+                this.#guardarYOcultarTutorial();
+            }
+        }
+    }
+
+    #actualizarBannerPaso(paso) {
+        if (!this.#bannerTutorialHTML) {
+            return;
+        }
+
+        const spans = this.#bannerTutorialHTML.querySelectorAll('.banner-paso');
+        if (!spans || spans.length < 3) {
+            return;
+        }
+
+        // Ocultar todos los pasos
+        spans.forEach((span) => span.classList.add('oculta'));
+
+        // Mostrar el paso actual
+        const pasoSpan = spans[paso - 1];
+        if (pasoSpan) {
+            pasoSpan.classList.remove('oculta');
+        }
+    }
+
+    #guardarYOcultarTutorial() {
+        guardarTutorial(this.#escena.sys.game.localStorage, true);
+        this.#ocultarTutorial();
     }
 
     #crearJugador2() {
@@ -775,6 +920,8 @@ export class ControladorPartida {
         if (this.#rolRed === 'host') {
             this.#actualizarAnfitrion(dt);
         }
+
+        this.#actualizarTutorial(dt);
     }
 
     #fusionarEntradasJugador2() {

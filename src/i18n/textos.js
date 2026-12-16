@@ -173,6 +173,12 @@ export const TEXTOS = Object.freeze({
         'hud.ping': ' · Ping {ms} ms',
         'hud.recargando': 'RECARGANDO...',
 
+        'tutorial.paso1': 'Mover el tanque',
+        'tutorial.paso2': 'Disparar',
+        'tutorial.paso3': 'Recargar munición (R) o tocar el indicador',
+        'tutorial.saltar': 'Saltar / Cancel',
+        'tutorial.completado': 'Tutorial completado',
+
         'noscript': 'Este juego necesita JavaScript habilitado.'
     }),
     en: Object.freeze({
@@ -203,6 +209,11 @@ export const TEXTOS = Object.freeze({
         'hud.panelAjustesTitulo': 'Controls & settings',
         'hud.minimapa': 'Minimap',
         'hud.avisoOleada': 'WAVE {oleada}',
+        'tutorial.paso1': 'Move tank',
+        'tutorial.paso2': 'Shoot',
+        'tutorial.paso3': 'Reload (R) or tap ammo indicator',
+        'tutorial.saltar': 'Skip / Cancel',
+        'tutorial.completado': 'Tutorial completed',
         'audio.general': 'Master',
         'audio.musica': 'Music',
         'audio.efectos': 'Effects',
