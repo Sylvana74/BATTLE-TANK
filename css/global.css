@@ -85,25 +85,14 @@ h2 {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: center;
     gap: 16px;
-    padding:
-        calc(24px + env(safe-area-inset-top, 0px))
-        calc(24px + env(safe-area-inset-right, 0px))
-        calc(24px + env(safe-area-inset-bottom, 0px))
-        calc(24px + env(safe-area-inset-left, 0px));
+    min-height: 100dvh;
+    padding: 24px 16px;
     text-align: center;
     background: rgba(7, 11, 16, 0.82);
     backdrop-filter: blur(5px);
     overflow-y: auto;
-}
-
-.pantalla > :first-child {
-    margin-top: auto;
-}
-
-.pantalla > :last-child {
-    margin-bottom: auto;
 }
 
 .pantalla > * {
