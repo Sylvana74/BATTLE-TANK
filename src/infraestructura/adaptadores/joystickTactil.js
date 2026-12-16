@@ -1,3 +1,5 @@
+import { diferenciaAngular, normalizarAngulo } from '../../dominio/valor/angulos.js';
+
 /** Zona muerta por defecto: debajo de este valor el joystick se considera quieto. */
 export const ZONA_MUERTA_JOYSTICK = 0.18;
 
@@ -9,6 +11,19 @@ export const RELACION_GIRO_JOYSTICK = 0.75;
 
 /** Factor de suavizado del vector (más bajo = más estable, más latencia). */
 export const SUAVIZADO_JOYSTICK = 0.35;
+
+/** Zona muerta del joystick derecho de apuntado. */
+export const ZONA_MUERTA_APUNTADO = 0.15;
+
+/** Deflexión mínima del joystick derecho para disparar automáticamente. */
+export const UMBRAL_DISPARO_APUNTADO = 0.45;
+
+/** Exponente de la curva amortiguada de apuntado (más alto = más precisión). */
+export const CURVA_APUNTADO = 1.8;
+
+/** Velocidad angular mínima/máxima del apuntado con joystick (grados por segundo). */
+export const GIRO_APUNTADO_MIN = 90;
+export const GIRO_APUNTADO_MAX = 540;
 
 /**
  * Vector de un joystick en reposo.
@@ -41,6 +56,116 @@ export function normalizarVector(x, y, zonaMuerta = ZONA_MUERTA_JOYSTICK) {
         y: valorY * escala,
         activo: true
     };
+}
+
+/**
+ * Normaliza el desplazamiento del joystick de apuntado.
+ *
+ * Aplica una zona muerta radial, reescala la deflexión restante y la pasa por
+ * una curva amortiguada para que los movimientos cortos permitan apuntar con
+ * precisión. Conserva la dirección y marca `disparar` cuando el dedo supera el
+ * umbral configurado mientras el joystick sigue activo.
+ *
+ * @param {number} x desplazamiento horizontal (-1 a 1)
+ * @param {number} y desplazamiento vertical (-1 a 1, negativo = arriba)
+ * @param {{zonaMuerta?: number, umbralDisparo?: number, curva?: number}} opciones
+ * @returns {{x: number, y: number, magnitud: number, direccionX: number, direccionY: number, activo: boolean, disparar: boolean}}
+ */
+export function normalizarApuntado(x, y, {
+    zonaMuerta = ZONA_MUERTA_APUNTADO,
+    umbralDisparo = UMBRAL_DISPARO_APUNTADO,
+    curva = CURVA_APUNTADO
+} = {}) {
+    const valorX = Number.isFinite(x) ? x : 0;
+    const valorY = Number.isFinite(y) ? y : 0;
+    const magnitudCruda = Math.hypot(valorX, valorY);
+    const zona = Number.isFinite(zonaMuerta)
+        ? Math.min(0.95, Math.max(0, zonaMuerta))
+        : ZONA_MUERTA_APUNTADO;
+
+    if (magnitudCruda === 0 || magnitudCruda < zona) {
+        return {
+            x: 0,
+            y: 0,
+            magnitud: 0,
+            direccionX: 0,
+            direccionY: 0,
+            activo: false,
+            disparar: false
+        };
+    }
+
+    const magnitudLimitada = Math.min(1, magnitudCruda);
+    const exceso = Math.min(
+        1,
+        Math.max(0, (magnitudLimitada - zona) / (1 - zona))
+    );
+    const exponente = Number.isFinite(curva) && curva > 0 ? curva : CURVA_APUNTADO;
+    const magnitud = Math.pow(exceso, exponente);
+    const direccionX = valorX / magnitudCruda;
+    const direccionY = valorY / magnitudCruda;
+    const umbral = Number.isFinite(umbralDisparo)
+        ? Math.min(1, Math.max(0, umbralDisparo))
+        : UMBRAL_DISPARO_APUNTADO;
+
+    return {
+        x: direccionX * magnitud,
+        y: direccionY * magnitud,
+        magnitud,
+        direccionX,
+        direccionY,
+        activo: true,
+        disparar: magnitudCruda >= umbral
+    };
+}
+
+/**
+ * Avanza de forma amortiguada el ángulo de apuntado hacia el objetivo.
+ *
+ * La intensidad (0..1, ya curvada) interpola entre la velocidad mínima y la
+ * máxima: poca inclinación gira despacio para ajustes finos, mucha inclinación
+ * gira rápido. El paso se limita igual que la simulación del tanque.
+ *
+ * @param {number} actual ángulo actual en grados (0 = arriba, horario)
+ * @param {number} objetivo ángulo deseado en grados
+ * @param {number} intensidad 0..1
+ * @param {number} dt segundos
+ * @param {{giroMin?: number, giroMax?: number}} opciones
+ * @returns {number} ángulo normalizado [0, 360)
+ */
+export function avanzarAnguloApuntado(actual, objetivo, intensidad, dt, {
+    giroMin = GIRO_APUNTADO_MIN,
+    giroMax = GIRO_APUNTADO_MAX
+} = {}) {
+    if (!Number.isFinite(actual)) {
+        return normalizarAngulo(objetivo);
+    }
+    if (!Number.isFinite(objetivo)) {
+        return normalizarAngulo(actual);
+    }
+    if (!Number.isFinite(dt) || dt <= 0) {
+        return normalizarAngulo(actual);
+    }
+
+    const fuerza = Math.min(
+        1,
+        Math.max(0, Number.isFinite(intensidad) ? intensidad : 0)
+    );
+    const minimo = Number.isFinite(giroMin) && giroMin >= 0
+        ? giroMin
+        : GIRO_APUNTADO_MIN;
+    const maximo = Number.isFinite(giroMax) && giroMax >= minimo
+        ? giroMax
+        : Math.max(minimo, GIRO_APUNTADO_MAX);
+    const velocidad = minimo + (maximo - minimo) * fuerza;
+    const diferencia = diferenciaAngular(actual, objetivo);
+    const paso = velocidad * Math.min(dt, 0.1);
+
+    if (Math.abs(diferencia) <= paso) {
+        return normalizarAngulo(objetivo);
+    }
+
+    return normalizarAngulo(actual + Math.sign(diferencia) * paso);
 }
 
 /**
@@ -131,14 +256,20 @@ export class JoystickTactil {
     #vector;
     #zonaMuerta;
     #factorSuavizado;
+    #apuntado;
+    #curva;
+    #umbralDisparo;
 
     /**
      * @param {HTMLElement} elemento contenedor del joystick
-     * @param {{zonaMuerta?: number, suavizado?: number}} opciones
+     * @param {{apuntado?: boolean, zonaMuerta?: number, suavizado?: number, curva?: number, umbralDisparo?: number}} opciones
      */
     constructor(elemento, {
-        zonaMuerta = ZONA_MUERTA_JOYSTICK,
-        suavizado = SUAVIZADO_JOYSTICK
+        apuntado = false,
+        zonaMuerta = apuntado ? ZONA_MUERTA_APUNTADO : ZONA_MUERTA_JOYSTICK,
+        suavizado = SUAVIZADO_JOYSTICK,
+        curva = CURVA_APUNTADO,
+        umbralDisparo = UMBRAL_DISPARO_APUNTADO
     } = {}) {
         if (!elemento) {
             throw new Error('JoystickTactil necesita un elemento');
@@ -153,11 +284,14 @@ export class JoystickTactil {
         this.#vector = vectorVacio();
         this.#zonaMuerta = zonaMuerta;
         this.#factorSuavizado = suavizado;
+        this.#apuntado = apuntado;
+        this.#curva = curva;
+        this.#umbralDisparo = umbralDisparo;
 
         this.#vincularEventos();
     }
 
-    /** @returns {{x: number, y: number, activo: boolean}} */
+    /** @returns {{x: number, y: number, activo: boolean, magnitud?: number, direccionX?: number, direccionY?: number, disparar?: boolean}} */
     obtenerVector() {
         return { ...this.#vector };
     }
@@ -219,8 +353,18 @@ export class JoystickTactil {
         const dx = (clienteX - this.#centro.x) / this.#radio;
         const dy = (clienteY - this.#centro.y) / this.#radio;
 
-        const crudo = normalizarVector(dx, dy, this.#zonaMuerta);
-        this.#vector = suavizarVector(this.#vector, crudo, this.#factorSuavizado);
+        if (this.#apuntado) {
+            const apuntado = normalizarApuntado(dx, dy, {
+                zonaMuerta: this.#zonaMuerta,
+                umbralDisparo: this.#umbralDisparo,
+                curva: this.#curva
+            });
+            this.#vector = apuntado;
+            this.#elemento.classList.toggle('disparando', apuntado.disparar);
+        } else {
+            const crudo = normalizarVector(dx, dy, this.#zonaMuerta);
+            this.#vector = suavizarVector(this.#vector, crudo, this.#factorSuavizado);
+        }
 
         if (this.#perilla) {
             const desplazamientoX = (this.#vector.x * this.#radio).toFixed(1);
@@ -234,6 +378,7 @@ export class JoystickTactil {
         this.#puntero = null;
         this.#vector = vectorVacio();
         this.#elemento.classList.remove('activo');
+        this.#elemento.classList.remove('disparando');
 
         if (this.#perilla) {
             this.#perilla.style.transform = 'translate(-50%, -50%)';

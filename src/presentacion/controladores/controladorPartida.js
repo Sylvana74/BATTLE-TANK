@@ -23,7 +23,12 @@ import {
     MAPEO_JUGADOR_2
 } from '../../infraestructura/adaptadores/entradaTeclado.js';
 import { EntradaTactil } from '../../infraestructura/adaptadores/entradaTactil.js';
-import { JoystickTactil, accionesDesdeVector } from '../../infraestructura/adaptadores/joystickTactil.js';
+import {
+    JoystickTactil,
+    accionesDesdeVector,
+    avanzarAnguloApuntado
+} from '../../infraestructura/adaptadores/joystickTactil.js';
+import { enemigoMasCercanoEnRango } from '../../dominio/servicios/autoapuntado.js';
 import { EfectosImpacto } from '../../infraestructura/adaptadores/efectosImpacto.js';
 import { EntradaRemota } from '../../infraestructura/red/entradaRemota.js';
 import {
@@ -55,6 +60,7 @@ const DISTANCIA_MINIMA_ENTRE_SPAWNS = 140;
 const INTERVALO_ESTADO = 1 / 30;
 const INTERVALO_ENTRADA = 1 / 30;
 const INTERVALO_PING = 1;
+const RANGO_AUTOAPUNTADO = 650;
 
 /**
  * Controlador de partida: une la vista (Phaser) con el dominio (Tanque,
@@ -72,6 +78,7 @@ export class ControladorPartida {
     #entradaTactil;
     #joystickMovimiento;
     #joystickApuntado;
+    #anguloApuntado;
     #contenedor;
     #cuerpo;
     #canon;
@@ -142,6 +149,7 @@ export class ControladorPartida {
         this.#entradaTactil = null;
         this.#joystickMovimiento = null;
         this.#joystickApuntado = null;
+        this.#anguloApuntado = null;
         this.#contenedor = null;
         this.#cuerpo = null;
         this.#canon = null;
@@ -286,14 +294,17 @@ export class ControladorPartida {
 
     /**
      * Joysticks táctiles: el izquierdo mueve el tanque y el derecho apunta la
-     * torreta. Si los elementos no existen (por ejemplo en las pruebas), no falla.
+     * torreta y dispara al empujarlo hacia el borde (Twin-Stick). Si los
+     * elementos no existen (por ejemplo en las pruebas), no falla.
      */
     #crearJoysticks() {
         const movimiento = document.getElementById('joystick-movimiento');
         const apuntado = document.getElementById('joystick-apuntado');
 
         this.#joystickMovimiento = movimiento ? new JoystickTactil(movimiento) : null;
-        this.#joystickApuntado = apuntado ? new JoystickTactil(apuntado) : null;
+        this.#joystickApuntado = apuntado
+            ? new JoystickTactil(apuntado, { apuntado: true })
+            : null;
     }
 
     #crearTanque() {
@@ -685,7 +696,7 @@ export class ControladorPartida {
         // Recalculamos el mundo cada frame: si la cámara se desplaza, la torreta
         // sigue apuntando a la misma posición de pantalla del mouse/dedo.
         this.#aplicarApuntado();
-        this.#aplicarApuntadoJoystick();
+        this.#aplicarApuntadoJoystick(dt);
 
         const entradas = this.#fusionarEntradas();
         this.#tanque.actualizar(dt, entradas);
@@ -744,23 +755,9 @@ export class ControladorPartida {
         );
     }
 
-    #enemigoMasCercano(x, y) {
-        let mejor = null;
-        let mejorDistancia = Infinity;
-
-        for (const item of this.#enemigos) {
-            if (item.tanque.estaDestruido) {
-                continue;
-            }
-
-            const distancia = Math.hypot(item.tanque.x - x, item.tanque.y - y);
-            if (distancia < mejorDistancia) {
-                mejorDistancia = distancia;
-                mejor = item.tanque;
-            }
-        }
-
-        return mejor;
+    #enemigoMasCercano(x, y, rango = Infinity) {
+        const candidatos = this.#enemigos.map((item) => item.tanque);
+        return enemigoMasCercanoEnRango({ x, y }, candidatos, rango);
     }
 
     #actualizarCamara2P() {
@@ -825,24 +822,60 @@ export class ControladorPartida {
     }
 
     /**
-     * Apuntado con el joystick derecho: la torreta mira hacia el vector.
-     * Mientras el stick está activo gana sobre la última posición del puntero.
+     * Apuntado con el joystick derecho: la torreta sigue la dirección del
+     * stick con respuesta amortiguada. Al superar el umbral de deflexión se
+     * dispara en esa dirección (Twin-Stick). Si no se está usando el stick,
+     * el botón opcional de disparo rápido apunta al enemigo más cercano en rango.
      */
-    #aplicarApuntadoJoystick() {
-        if (!this.#joystickApuntado || !this.#tanque || this.#rolRed === 'invitado') {
+    #aplicarApuntadoJoystick(dt) {
+        if (!this.#tanque || this.#rolRed === 'invitado') {
+            this.#anguloApuntado = null;
             return;
         }
 
-        const vector = this.#joystickApuntado.obtenerVector();
-        if (!vector.activo) {
+        const vector = this.#joystickApuntado?.obtenerVector();
+        if (vector?.activo) {
+            const direccion = anguloHacia(
+                0,
+                0,
+                vector.direccionX ?? vector.x,
+                vector.direccionY ?? vector.y
+            );
+            if (direccion !== null) {
+                const base = this.#anguloApuntado ?? this.#tanque.anguloTorreta;
+                this.#anguloApuntado = avanzarAnguloApuntado(
+                    base,
+                    direccion,
+                    vector.magnitud ?? 0,
+                    dt
+                );
+                const radianes = (this.#anguloApuntado * Math.PI) / 180;
+                this.#posicionPuntero = null;
+                this.#tanque.apuntarA(
+                    this.#tanque.x + Math.sin(radianes) * 150,
+                    this.#tanque.y - Math.cos(radianes) * 150
+                );
+            }
+            return;
+        }
+
+        this.#anguloApuntado = null;
+
+        if (!this.#entradaTactil?.obtenerEstado().disparar) {
+            return;
+        }
+
+        const objetivo = this.#enemigoMasCercano(
+            this.#tanque.x,
+            this.#tanque.y,
+            RANGO_AUTOAPUNTADO
+        );
+        if (!objetivo) {
             return;
         }
 
         this.#posicionPuntero = null;
-        this.#tanque.apuntarA(
-            this.#tanque.x + vector.x * 150,
-            this.#tanque.y + vector.y * 150
-        );
+        this.#tanque.apuntarA(objetivo.x, objetivo.y);
     }
 
     #fusionarEntradas() {
@@ -855,13 +888,16 @@ export class ControladorPartida {
         const joystick = this.#joystickMovimiento
             ? accionesDesdeVector(this.#joystickMovimiento.obtenerVector())
             : estadoVacio();
+        const apuntado = this.#joystickApuntado
+            ? this.#joystickApuntado.obtenerVector()
+            : null;
 
         return {
             adelante: teclado.adelante || tactil.adelante || joystick.adelante,
             atras: teclado.atras || tactil.atras || joystick.atras,
             girarIzquierda: teclado.girarIzquierda || tactil.girarIzquierda || joystick.girarIzquierda,
             girarDerecha: teclado.girarDerecha || tactil.girarDerecha || joystick.girarDerecha,
-            disparar: teclado.disparar || tactil.disparar
+            disparar: teclado.disparar || tactil.disparar || Boolean(apuntado?.disparar)
         };
     }
 

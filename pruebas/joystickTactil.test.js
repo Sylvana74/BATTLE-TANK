@@ -5,8 +5,15 @@ import {
     ZONA_GIRO_JOYSTICK,
     RELACION_GIRO_JOYSTICK,
     SUAVIZADO_JOYSTICK,
+    ZONA_MUERTA_APUNTADO,
+    UMBRAL_DISPARO_APUNTADO,
+    CURVA_APUNTADO,
+    GIRO_APUNTADO_MIN,
+    GIRO_APUNTADO_MAX,
     vectorVacio,
     normalizarVector,
+    normalizarApuntado,
+    avanzarAnguloApuntado,
     suavizarVector,
     accionesDesdeVector
 } from '../src/infraestructura/adaptadores/joystickTactil.js';
@@ -137,6 +144,90 @@ test('accionesDesdeVector permite ajustar zona de giro y relación', () => {
         accionesDesdeVector(inclinado, { relacionGiro: 0.5 }).girarDerecha,
         true
     );
+});
+
+test('normalizarApuntado aplica la zona muerta del 15%', () => {
+    assert.equal(ZONA_MUERTA_APUNTADO, 0.15);
+    assert.equal(UMBRAL_DISPARO_APUNTADO, 0.45);
+
+    assert.deepEqual(normalizarApuntado(0.1, 0.1), {
+        x: 0,
+        y: 0,
+        magnitud: 0,
+        direccionX: 0,
+        direccionY: 0,
+        activo: false,
+        disparar: false
+    });
+
+    const justoEnElBorde = normalizarApuntado(0.15, 0);
+    assert.equal(justoEnElBorde.activo, true);
+    assert.equal(justoEnElBorde.direccionX, 1);
+    assert.equal(justoEnElBorde.direccionY, 0);
+    assert.equal(justoEnElBorde.disparar, false);
+});
+
+test('normalizarApuntado aplica una curva amortiguada y conserva la dirección', () => {
+    assert.equal(CURVA_APUNTADO, 1.8);
+
+    const medio = normalizarApuntado(0.5, 0);
+    assert.ok(medio.magnitud > 0);
+    assert.ok(medio.magnitud < (0.5 - 0.15) / (1 - 0.15));
+    assert.ok(Math.abs(medio.x - medio.magnitud) < 1e-9);
+
+    const tresCuartos = normalizarApuntado(0.75, 0);
+    assert.ok(tresCuartos.magnitud > medio.magnitud);
+
+    const borde = normalizarApuntado(3, 4);
+    assert.ok(Math.abs(borde.magnitud - 1) < 1e-9);
+    assert.ok(Math.abs(borde.x - 0.6) < 1e-9);
+    assert.ok(Math.abs(borde.y - 0.8) < 1e-9);
+    assert.ok(Math.abs(borde.direccionX - 0.6) < 1e-9);
+    assert.ok(Math.abs(borde.direccionY - 0.8) < 1e-9);
+});
+
+test('normalizarApuntado activa el disparo al superar el 45%', () => {
+    assert.equal(normalizarApuntado(0.44, 0).disparar, false);
+    assert.equal(normalizarApuntado(0.45, 0).disparar, true);
+    assert.equal(normalizarApuntado(0, 0.46).disparar, true);
+    assert.equal(normalizarApuntado(0.3, 0, { umbralDisparo: 0.25 }).disparar, true);
+    assert.equal(normalizarApuntado(0.1, 0.1).disparar, false);
+});
+
+test('normalizarApuntado sanea entradas y opciones inválidas', () => {
+    assert.deepEqual(normalizarApuntado(Number.NaN, Number.POSITIVE_INFINITY), {
+        x: 0,
+        y: 0,
+        magnitud: 0,
+        direccionX: 0,
+        direccionY: 0,
+        activo: false,
+        disparar: false
+    });
+
+    const conOpcionesInvalidas = normalizarApuntado(1, 0, {
+        zonaMuerta: Number.NaN,
+        umbralDisparo: Number.NaN,
+        curva: -2
+    });
+    assert.equal(conOpcionesInvalidas.activo, true);
+    assert.ok(conOpcionesInvalidas.magnitud > 0);
+    assert.equal(conOpcionesInvalidas.disparar, true);
+});
+
+test('avanzarAnguloApuntado amortigua el giro según la intensidad', () => {
+    assert.equal(GIRO_APUNTADO_MIN, 90);
+    assert.equal(GIRO_APUNTADO_MAX, 540);
+
+    const lento = avanzarAnguloApuntado(0, 90, 0, 0.1);
+    const rapido = avanzarAnguloApuntado(0, 90, 1, 0.1);
+    assert.ok(Math.abs(lento - 9) < 1e-9);
+    assert.ok(Math.abs(rapido - 54) < 1e-9);
+
+    assert.equal(avanzarAnguloApuntado(350, 10, 1, 0.1), 10);
+    assert.equal(avanzarAnguloApuntado(370, 90, 1, 0), 10);
+    assert.equal(avanzarAnguloApuntado(Number.NaN, 90, 1, 0.1), 90);
+    assert.equal(avanzarAnguloApuntado(45, Number.NaN, 1, 0.1), 45);
 });
 
 test('suavizarVector arranca y corta en seco', () => {

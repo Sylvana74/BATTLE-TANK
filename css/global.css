@@ -443,6 +443,15 @@ h2 {
     opacity: 1;
 }
 
+.joystick.disparando .joystick-base {
+    opacity: 1;
+    filter: drop-shadow(0 0 10px rgba(255, 82, 82, 0.75));
+}
+
+.joystick.disparando .joystick-icono {
+    opacity: 1;
+}
+
 .boton-accion {
     position: relative;
     width: 84px;
@@ -477,6 +486,14 @@ h2 {
 .boton-accion:active .accion-fondo,
 .boton-accion:active .accion-icono {
     transform: scale(0.94);
+    opacity: 1;
+}
+
+.boton-autoapuntado {
+    opacity: 0.85;
+}
+
+.boton-autoapuntado:active {
     opacity: 1;
 }
 

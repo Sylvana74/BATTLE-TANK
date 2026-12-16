@@ -36,7 +36,12 @@ Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), de
 * **Movimiento:** `Flechas de dirección`
 * **Disparar:** `Enter` / `Ctrl derecho`
 
-*(Incluye soporte adaptable para controles táctiles en pantallas móviles).*
+### Controles táctiles (móvil / tablet)
+* **Joystick izquierdo:** mover y girar el tanque.
+* **Joystick derecho (Twin-Stick):** apuntar la torreta con zona muerta del 15% y respuesta amortiguada; al empujarlo más allá del 45% hacia el borde se dispara de forma continua en esa dirección mientras se mantenga presionado.
+* **Botón opcional (llama):** disparo rápido con auto-aim al enemigo más cercano dentro de rango. No es obligatorio usarlo para disparar.
+
+*(Los controles de escritorio con teclado y mouse se mantienen sin cambios).*
 
 ---
 
