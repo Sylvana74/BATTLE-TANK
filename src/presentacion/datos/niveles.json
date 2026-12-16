@@ -3,7 +3,6 @@
     "niveles": [
         {
             "id": "bosque-claro",
-            "nombre": "Claro del bosque",
             "terreno": "bosque",
             "jugador": { "x": 1080, "y": 640 },
             "duelo": { "enemigo": { "x": 1620, "y": 1040, "angulo": 270 } },
@@ -103,7 +102,6 @@
         },
         {
             "id": "bosque-puesto",
-            "nombre": "Puesto avanzado",
             "terreno": "bosque",
             "jugador": { "x": 960, "y": 640 },
             "duelo": { "enemigo": { "x": 1620, "y": 1040, "angulo": 270 } },
@@ -197,7 +195,6 @@
         },
         {
             "id": "desierto-dunas",
-            "nombre": "Dunas abiertas",
             "terreno": "desierto",
             "jugador": { "x": 1120, "y": 700 },
             "duelo": { "enemigo": { "x": 1620, "y": 1040, "angulo": 270 } },
@@ -290,7 +287,6 @@
         },
         {
             "id": "desierto-fuerte",
-            "nombre": "Fuerte del desierto",
             "terreno": "desierto",
             "jugador": { "x": 960, "y": 640 },
             "duelo": { "enemigo": { "x": 1620, "y": 1040, "angulo": 270 } },
@@ -378,7 +374,6 @@
         },
         {
             "id": "ciudad-centro",
-            "nombre": "Centro urbano",
             "terreno": "ciudad",
             "jugador": { "x": 960, "y": 640 },
             "duelo": { "enemigo": { "x": 1760, "y": 640, "angulo": 180 } },

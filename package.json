@@ -5,7 +5,7 @@
     "type": "module",
     "description": "Battle Tank: arena de tanques en HTML5 con Phaser.",
     "scripts": {
-        "test": "node --test pruebas",
+        "test": "node --test",
         "serve": "npx --yes http-server -p 8080 -c-1"
     }
 }

@@ -4,6 +4,7 @@ import { AudioJuego } from '../../infraestructura/adaptadores/audioJuego.js';
 import { obtenerSalaOnline } from '../../infraestructura/red/salaSesion.js';
 import { cerrarSesion } from '../../infraestructura/red/sesionRed.js';
 import { TEXTURAS_TILES } from '../datos/texturas.js';
+import { idiomaApp } from '../../i18n/idiomaNavegador.js';
 import {
     ANCHO_JUEGO,
     ALTO_JUEGO,
@@ -49,10 +50,14 @@ export class EscenaJuego extends Phaser.Scene {
     #porcentajeVidaAnterior;
     #ayuda;
     #anchoBarraVida;
+    #insetsSeguros;
+    #sondaSegura;
     #alRedimensionar;
     #alApuntarPuntero;
     #controladorAtajos;
     #estadoUiAnterior;
+    #idioma;
+    #bajaIdioma;
 
     constructor() {
         super('EscenaJuego');
@@ -78,10 +83,14 @@ export class EscenaJuego extends Phaser.Scene {
         this.#porcentajeVidaAnterior = -1;
         this.#ayuda = null;
         this.#anchoBarraVida = 220;
+        this.#insetsSeguros = { top: 0, right: 0, bottom: 0, left: 0 };
+        this.#sondaSegura = null;
         this.#alRedimensionar = null;
         this.#alApuntarPuntero = null;
         this.#controladorAtajos = null;
         this.#estadoUiAnterior = null;
+        this.#idioma = null;
+        this.#bajaIdioma = null;
         this.controladorPartida = null;
     }
 
@@ -181,6 +190,9 @@ export class EscenaJuego extends Phaser.Scene {
             this.#modoSolicitado
         );
         this.#controlador.iniciar();
+
+        this.#idioma = idiomaApp;
+        this.#bajaIdioma = this.#idioma.suscribir(() => this.#actualizarIdioma());
 
         this.#crearHud();
         this.#configurarApuntado();
@@ -366,6 +378,34 @@ export class EscenaJuego extends Phaser.Scene {
         }
     }
 
+    #leerInsetsSeguros() {
+        if (!this.#sondaSegura) {
+            this.#sondaSegura = document.createElement('div');
+            this.#sondaSegura.setAttribute('aria-hidden', 'true');
+            this.#sondaSegura.style.cssText = [
+                'position: fixed',
+                'inset: 0',
+                'visibility: hidden',
+                'pointer-events: none',
+                'padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)'
+            ].join(';');
+            document.body.appendChild(this.#sondaSegura);
+        }
+
+        const estilos = window.getComputedStyle(this.#sondaSegura);
+        const valor = (cadena) => {
+            const numero = Number.parseFloat(cadena);
+            return Number.isFinite(numero) ? numero : 0;
+        };
+
+        return {
+            top: valor(estilos.paddingTop),
+            right: valor(estilos.paddingRight),
+            bottom: valor(estilos.paddingBottom),
+            left: valor(estilos.paddingLeft)
+        };
+    }
+
     #crearHud() {
         this.#barraVida = this.add
             .graphics()
@@ -390,26 +430,25 @@ export class EscenaJuego extends Phaser.Scene {
                 color: COLOR_TEXTO,
                 stroke: '#0b1220',
                 strokeThickness: 4,
-                lineSpacing: 4
+                lineSpacing: 4,
+                wordWrap: { width: ANCHO_JUEGO - 32 }
             })
             .setScrollFactor(0)
             .setDepth(100);
-
-        const ayuda = this.#modoSolicitado === 'coop'
-            ? 'J1: flechas + mouse + Espacio · J2: WASD + Enter · P o Escape para pausar'
-            : 'Flechas/WASD para mover · Mouse o dedo para apuntar · Espacio para disparar · P o Escape para pausar';
 
         this.#ayuda = this.add
             .text(
                 ANCHO_JUEGO / 2,
                 ALTO_JUEGO - 16,
-                ayuda,
+                this.#textoAyuda(),
                 {
                     fontFamily: 'Segoe UI, sans-serif',
                     fontSize: '14px',
                     color: COLOR_TEXTO,
                     stroke: '#0b1220',
-                    strokeThickness: 4
+                    strokeThickness: 4,
+                    align: 'center',
+                    wordWrap: { width: ANCHO_JUEGO - 32 }
                 }
             )
             .setOrigin(0.5, 1)
@@ -421,6 +460,34 @@ export class EscenaJuego extends Phaser.Scene {
         this.scale.on('resize', this.#alRedimensionar);
     }
 
+    #textoAyuda() {
+        return this.#idioma.t(
+            this.#modoSolicitado === 'coop' ? 'hud.ayuda.coop' : 'hud.ayuda.normal'
+        );
+    }
+
+    #actualizarAyuda() {
+        this.#ayuda?.setText(this.#textoAyuda());
+    }
+
+    #nombreNivel() {
+        const id = typeof this.#nivel?.id === 'string' ? this.#nivel.id : '';
+        if (!id) {
+            return this.#idioma.t('hud.sinNivel');
+        }
+        return this.#idioma.t(`mapas.${id}`, null, this.#nivel?.nombre ?? id);
+    }
+
+    #actualizarIdioma() {
+        if (!this.#controlador) {
+            return;
+        }
+
+        this.#actualizarAyuda();
+        this.#textoHudAnterior = '';
+        this.#actualizarHud();
+    }
+
     /**
      * Reacomoda el HUD al tamaño real del canvas (pantalla completa, horizontal
      * o vertical). En pantallas angostas achica la barra de vida y oculta la
@@ -429,21 +496,37 @@ export class EscenaJuego extends Phaser.Scene {
     #ajustarDisposicion() {
         const ancho = this.scale.width;
         const alto = this.scale.height;
-        const anchoBarra = ancho < 520 ? 120 : 220;
+        const anchoBarra = ancho < 360 ? 90 : ancho < 520 ? 120 : 220;
+        const separacionVida = ancho < 360 ? 6 : 10;
+        const vidaDebajoDeBarra = ancho < 440;
 
         this.#anchoBarraVida = anchoBarra;
+        this.#insetsSeguros = this.#leerInsetsSeguros();
+        const anchoDisponible = Math.max(120, ancho - 32 - this.#insetsSeguros.left - this.#insetsSeguros.right);
+
+        const x = 16 + this.#insetsSeguros.left;
+        const y = 16 + this.#insetsSeguros.top;
 
         if (this.#textoVida) {
-            this.#textoVida.setPosition(16 + anchoBarra + 10, 18);
+            this.#textoVida.setPosition(
+                vidaDebajoDeBarra ? x : x + anchoBarra + separacionVida,
+                vidaDebajoDeBarra ? y + 22 : y + 2
+            );
+            this.#textoVida.setFontSize(ancho < 360 ? 13 : 15);
         }
 
         if (this.#textoHud) {
-            this.#textoHud.setPosition(16, ancho < 640 ? 64 : 42);
+            this.#textoHud.setPosition(
+                x,
+                this.#insetsSeguros.top + (ancho < 640 ? 64 : 42)
+            );
             this.#textoHud.setFontSize(ancho < 520 ? 13 : 15);
+            this.#textoHud.setWordWrapWidth?.(anchoDisponible);
         }
 
         if (this.#ayuda) {
-            this.#ayuda.setPosition(ancho / 2, alto - 16);
+            this.#ayuda.setPosition(ancho / 2, alto - 16 - this.#insetsSeguros.bottom);
+            this.#ayuda.setWordWrapWidth?.(anchoDisponible);
             this.#ayuda.setVisible(ancho > 900 && !this.#esDispositivoTactil());
         }
 
@@ -629,10 +712,24 @@ export class EscenaJuego extends Phaser.Scene {
         const hud = resumen.modoHud;
 
         if (resumen.modo === 'duelo') {
-            return `Kills ${hud.killsJugador} - ${hud.killsEnemigo} · Puntos: ${resumen.puntuacion}`;
+            return {
+                clave: 'fin.resumenes.duelo',
+                params: {
+                    jugador: hud.killsJugador,
+                    enemigo: hud.killsEnemigo,
+                    puntos: resumen.puntuacion
+                }
+            };
         }
 
-        return `Oleada ${hud.oleada}/${hud.totalOleadas} · Puntos: ${resumen.puntuacion}`;
+        return {
+            clave: 'fin.resumenes.oleada',
+            params: {
+                oleada: hud.oleada,
+                total: hud.totalOleadas,
+                puntos: resumen.puntuacion
+            }
+        };
     }
 
     #sincronizarPantallas(forzar = false) {
@@ -669,15 +766,17 @@ export class EscenaJuego extends Phaser.Scene {
                 break;
             case 'derrota':
                 this.#audio?.finDePartida();
-                this.#interfaz.mostrarFin('DESTRUIDO', this.#resumenFin());
+                this.#interfaz.mostrarFin('fin.titulos.derrota', this.#resumenFin());
                 break;
             case 'victoria':
                 this.#audio?.finDePartida();
-                this.#interfaz.mostrarFin('¡VICTORIA!', this.#resumenFin());
+                this.#interfaz.mostrarFin('fin.titulos.victoria', this.#resumenFin());
                 break;
             case 'desconectado':
                 this.#audio?.finDePartida();
-                this.#interfaz.mostrarFin('CONEXIÓN PERDIDA', 'Se cortó la conexión con el otro jugador.');
+                this.#interfaz.mostrarFin('fin.titulos.desconectado', {
+                    clave: 'fin.resumenes.desconectado'
+                });
                 this.#interfaz.mostrarReconectar(true);
                 break;
             default:
@@ -707,41 +806,78 @@ export class EscenaJuego extends Phaser.Scene {
         }
 
         const hud = resumen.modoHud ?? {};
+        const t = (clave, params = null) => this.#idioma.t(clave, params);
+        const mapa = this.#nombreNivel();
         const bonificaciones = [
             hud.segundosVelocidad > 0 ? `⚡ ${hud.segundosVelocidad}s` : null,
             hud.segundosTriple > 0 ? `✦ ${hud.segundosTriple}s` : null,
             hud.segundosEscudo > 0 ? `⛨ ${hud.segundosEscudo}s` : null
         ].filter(Boolean).join(' · ');
-        let texto;
+        const lineas = [];
 
         if (resumen.modo === 'duelo') {
-            texto =
-                `Fase 7 · ${this.#nivel?.nombre ?? 'Sin nivel'} · Duelo\n` +
-                `Munición ${resumen.municionActual}/${resumen.municionMaxima}\n` +
-                `Vos: ${hud.killsJugador}/${hud.killsParaGanar} kills · ${hud.vidasJugador} vidas · Nv ${hud.nivelJugador}\n` +
-                `IA: ${hud.killsEnemigo}/${hud.killsParaGanar} kills · ${hud.vidasEnemigo} vidas · Nv ${hud.nivelEnemigo}` +
-                (bonificaciones ? `\n${bonificaciones}` : '') +
-                (hud.respawnJugador > 0 ? `\nReaparecés en ${hud.respawnJugador}s` : '');
+            lineas.push(
+                t('hud.duelo.linea1', { mapa }),
+                t('hud.duelo.municion', {
+                    actual: resumen.municionActual,
+                    maxima: resumen.municionMaxima
+                }),
+                t('hud.duelo.jugador', {
+                    kills: hud.killsJugador,
+                    objetivo: hud.killsParaGanar,
+                    vidas: hud.vidasJugador,
+                    nivel: hud.nivelJugador
+                }),
+                t('hud.duelo.ia', {
+                    kills: hud.killsEnemigo,
+                    objetivo: hud.killsParaGanar,
+                    vidas: hud.vidasEnemigo,
+                    nivel: hud.nivelEnemigo
+                })
+            );
+
+            if (bonificaciones) {
+                lineas.push(bonificaciones);
+            }
+            if (hud.respawnJugador > 0) {
+                lineas.push(t('hud.duelo.reaparecer', { segundos: hud.respawnJugador }));
+            }
         } else {
-            texto =
-                `Fase 7 · ${this.#nivel?.nombre ?? 'Sin nivel'}\n` +
-                `Munición ${resumen.municionActual}/${resumen.municionMaxima} · Oleada ${hud.oleada}/${hud.totalOleadas}\n` +
-                `Enemigos ${hud.enemigosRestantes} · Puntos ${resumen.puntuacion}`;
+            lineas.push(
+                t('hud.supervivencia.linea1', { mapa }),
+                t('hud.supervivencia.linea2', {
+                    municionActual: resumen.municionActual,
+                    municionMaxima: resumen.municionMaxima,
+                    oleada: hud.oleada,
+                    totalOleadas: hud.totalOleadas
+                }),
+                t('hud.supervivencia.linea3', {
+                    enemigos: hud.enemigosRestantes,
+                    puntos: resumen.puntuacion
+                })
+            );
 
             if (resumen.hayJugador2 && !resumen.red) {
-                texto += `\nP2: ${resumen.vida2Actual.toFixed(0)}/${resumen.vida2Maxima.toFixed(0)} · WASD + Enter`;
+                lineas.push(t('hud.jugador2', {
+                    vidaActual: resumen.vida2Actual.toFixed(0),
+                    vidaMaxima: resumen.vida2Maxima.toFixed(0)
+                }));
             }
 
             if (bonificaciones) {
-                texto += `\n${bonificaciones}`;
+                lineas.push(bonificaciones);
             }
         }
 
         if (resumen.red) {
-            const rol = resumen.red === 'host' ? 'Anfitrión' : 'Invitado';
-            const ping = resumen.latencia > 0 ? ` · Ping ${Math.round(resumen.latencia)} ms` : '';
-            texto += `\nOnline · ${rol}${ping}`;
+            const rol = t(resumen.red === 'host' ? 'hud.roles.host' : 'hud.roles.invitado');
+            const ping = resumen.latencia > 0
+                ? t('hud.ping', { ms: Math.round(resumen.latencia) })
+                : '';
+            lineas.push(t('hud.online', { rol, ping }));
         }
+
+        const texto = lineas.join('\n');
 
         if (texto === this.#textoHudAnterior) {
             return;
@@ -760,19 +896,23 @@ export class EscenaJuego extends Phaser.Scene {
                 : 0xff5252;
 
         const ancho = this.#anchoBarraVida ?? 220;
+        const x = 16 + (this.#insetsSeguros?.left ?? 0);
+        const y = 16 + (this.#insetsSeguros?.top ?? 0);
 
         const grafico = this.#barraVida;
         grafico.clear();
         grafico.fillStyle(0x0b1220, 0.85);
-        grafico.fillRect(16, 16, ancho, 16);
+        grafico.fillRect(x, y, ancho, 16);
         grafico.lineStyle(2, 0x46c8ff, 0.6);
-        grafico.strokeRect(16, 16, ancho, 16);
+        grafico.strokeRect(x, y, ancho, 16);
         grafico.fillStyle(color, 1);
-        grafico.fillRect(18, 18, (ancho - 4) * proporcion, 12);
+        grafico.fillRect(x + 2, y + 2, (ancho - 4) * proporcion, 12);
     }
 
     #limpiar() {
         this.#controladorAtajos?.abort();
+        this.#bajaIdioma?.();
+        this.#bajaIdioma = null;
 
         if (this.#alRedimensionar) {
             this.scale.off('resize', this.#alRedimensionar);
@@ -788,5 +928,10 @@ export class EscenaJuego extends Phaser.Scene {
         this.#controlador?.destruir();
         this.#audio?.destruir();
         this.#cerrarSala();
+
+        if (this.#sondaSegura) {
+            this.#sondaSegura.remove();
+            this.#sondaSegura = null;
+        }
     }
 }

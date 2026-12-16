@@ -95,8 +95,6 @@ export class ReglasSupervivencia extends ReglasModo {
     obtenerOpcionesMejora() {
         return this.#mejoras.opcionesDisponibles().map((tipo) => ({
             tipo,
-            nombre: TIPOS_MEJORA[tipo].nombre,
-            descripcion: TIPOS_MEJORA[tipo].descripcion,
             nivel: this.#mejoras.nivel(tipo),
             maximo: TIPOS_MEJORA[tipo].maximo
         }));

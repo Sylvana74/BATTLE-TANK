@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#070b10">
-    <meta name="description" content="Battle Tank: arena de tanques en HTML5 con Phaser.">
+    <meta name="description" content="Battle Tank: top-down tank arena built with HTML5 and Phaser.">
     <title>Battle Tank</title>
     <link rel="icon" type="image/png" href="assets/graficos/sprites/tank_blue.png">
     <link rel="stylesheet" href="css/global.css">
@@ -17,21 +17,21 @@
 </head>
 <body>
     <main class="contenedor-juego con-pantalla">
-        <div id="juego" class="lienzo-juego" role="application" aria-label="Área de juego de Battle Tank"></div>
+        <div id="juego" class="lienzo-juego" role="application" aria-label="Battle Tank game area" data-i18n-aria-label="juego.area"></div>
 
-        <div id="controles-movimiento" class="controles-tactiles controles-movimiento" aria-label="Controles de movimiento del tanque">
-            <div id="joystick-movimiento" class="joystick" data-joystick="movimiento" aria-label="Joystick de movimiento">
+        <div id="controles-movimiento" class="controles-tactiles controles-movimiento" aria-label="Tank movement controls" data-i18n-aria-label="controles.movimiento">
+            <div id="joystick-movimiento" class="joystick" data-joystick="movimiento" aria-label="Movement joystick" data-i18n-aria-label="controles.joystickMovimiento">
                 <img class="joystick-base" src="assets/graficos/controles-mobile/joystick_base.png" alt="">
                 <img class="joystick-perilla" src="assets/graficos/controles-mobile/joystick_perilla.png" alt="">
             </div>
-            <button id="boton-disparo" type="button" class="boton-accion boton-disparo-movil" data-accion="disparar" aria-label="Disparar">
+            <button id="boton-disparo" type="button" class="boton-accion boton-disparo-movil" data-accion="disparar" aria-label="Shoot" data-i18n-aria-label="controles.disparar">
                 <img class="accion-fondo" src="assets/graficos/controles-mobile/boton_circular.png" alt="">
                 <img class="accion-icono" src="assets/graficos/controles-mobile/icono_fuego.png" alt="">
             </button>
         </div>
 
-        <div id="controles-apuntado" class="controles-tactiles controles-apuntado" aria-label="Controles de apuntado">
-            <div id="joystick-apuntado" class="joystick" data-joystick="apuntado" aria-label="Joystick de apuntado">
+        <div id="controles-apuntado" class="controles-tactiles controles-apuntado" aria-label="Aiming controls" data-i18n-aria-label="controles.apuntado">
+            <div id="joystick-apuntado" class="joystick" data-joystick="apuntado" aria-label="Aiming joystick" data-i18n-aria-label="controles.joystickApuntado">
                 <img class="joystick-base" src="assets/graficos/controles-mobile/joystick_base.png" alt="">
                 <img class="joystick-perilla" src="assets/graficos/controles-mobile/joystick_perilla.png" alt="">
                 <img class="joystick-icono" src="assets/graficos/controles-mobile/icono_mira.png" alt="">
@@ -40,158 +40,168 @@
 
         <div id="pista-apuntado" class="pista-apuntado oculta" aria-hidden="true">
             <img src="assets/graficos/controles/icon_crosshair.png" alt="">
-            <span>Tocá el campo para apuntar</span>
+            <span data-i18n="controles.pista">Left: move &amp; turn · Right: aim · Red: shoot</span>
         </div>
 
         <div class="acciones-superiores">
-            <button id="boton-ajustes" class="boton-hud" type="button" data-menu="ajustes" aria-label="Ajustes de audio" aria-expanded="false">
+            <div class="selector-idioma" role="group" aria-label="Language selector" data-i18n-aria-label="idioma.grupo">
+                <button type="button" class="boton-idioma" data-idioma="es" aria-pressed="false" aria-label="Switch language to Spanish" title="Switch language to Spanish" data-i18n-aria-label="idioma.aEspanol" data-i18n-title="idioma.aEspanol">ES</button>
+                <button type="button" class="boton-idioma activo" data-idioma="en" aria-pressed="true" aria-label="Switch language to English" title="Switch language to English" data-i18n-aria-label="idioma.aIngles" data-i18n-title="idioma.aIngles">EN</button>
+            </div>
+            <button id="boton-ajustes" class="boton-hud" type="button" data-menu="ajustes" aria-label="Audio settings" data-i18n-aria-label="hud.ajustesAudio" aria-expanded="false">
                 <img class="hud-fondo" src="assets/graficos/controles/button_circle.png" alt="">
                 <img class="hud-icono" src="assets/graficos/controles/icon_cog.png" alt="">
             </button>
-            <button id="boton-sonido" class="boton-hud" type="button" data-menu="sonido" aria-label="Silenciar sonido">
+            <button id="boton-sonido" class="boton-hud" type="button" data-menu="sonido" aria-label="Mute sound" data-i18n-aria-label="hud.silenciar">
                 <img class="hud-fondo" src="assets/graficos/controles/button_circle.png" alt="">
                 <img class="hud-icono icono-sonido" src="assets/graficos/controles/icon_sound.png" alt="">
             </button>
-            <button id="boton-pausa" class="boton-hud" type="button" data-menu="pausa" aria-label="Pausar partida">
+            <button id="boton-pausa" class="boton-hud" type="button" data-menu="pausa" aria-label="Pause game" data-i18n-aria-label="hud.pausar">
                 <img class="hud-fondo" src="assets/graficos/controles/button_circle.png" alt="">
                 <img class="hud-icono" src="assets/graficos/controles/icon_pause.png" alt="">
             </button>
 
-            <div id="panel-audio" class="panel-audio oculto" aria-label="Ajustes de audio">
+            <div id="panel-audio" class="panel-audio oculto" aria-label="Audio settings" data-i18n-aria-label="hud.panelAudio">
                 <label class="control-volumen">
-                    <span>General</span>
+                    <span data-i18n="audio.general">Master</span>
                     <output data-audio-valor="general">80%</output>
-                    <input type="range" min="0" max="100" step="5" value="80" data-audio="general" aria-label="Volumen general">
+                    <input type="range" min="0" max="100" step="5" value="80" data-audio="general" aria-label="Master volume" data-i18n-aria-label="audio.volumenGeneral">
                 </label>
                 <label class="control-volumen">
-                    <span>Música</span>
+                    <span data-i18n="audio.musica">Music</span>
                     <output data-audio-valor="musica">60%</output>
-                    <input type="range" min="0" max="100" step="5" value="60" data-audio="musica" aria-label="Volumen de música">
+                    <input type="range" min="0" max="100" step="5" value="60" data-audio="musica" aria-label="Music volume" data-i18n-aria-label="audio.volumenMusica">
                 </label>
                 <label class="control-volumen">
-                    <span>Efectos</span>
+                    <span data-i18n="audio.efectos">Effects</span>
                     <output data-audio-valor="efectos">90%</output>
-                    <input type="range" min="0" max="100" step="5" value="90" data-audio="efectos" aria-label="Volumen de efectos">
+                    <input type="range" min="0" max="100" step="5" value="90" data-audio="efectos" aria-label="Effects volume" data-i18n-aria-label="audio.volumenEfectos">
                 </label>
-                <p class="nota-audio">El botón de sonido silencia todo (M)</p>
+                <p class="nota-audio" data-i18n="audio.nota">The sound button mutes everything (M)</p>
             </div>
         </div>
 
-        <section id="pantalla-menu" class="pantalla" aria-label="Menú principal">
+        <section id="pantalla-menu" class="pantalla" aria-label="Main menu" data-i18n-aria-label="menu.aria">
             <h1>BATTLE TANK</h1>
-            <p class="subtitulo">Elegí modo y mapa</p>
-            <div class="seleccion-modo" aria-label="Modo de juego">
+            <p class="subtitulo" data-i18n="menu.subtitulo">Choose mode and map</p>
+            <div class="seleccion-modo" aria-label="Game mode" data-i18n-aria-label="menu.modoAria">
                 <button type="button" class="boton-modo activo" data-modo="supervivencia" aria-pressed="true">
-                    <strong>Supervivencia</strong>
-                    <small>Oleadas y mejoras</small>
+                    <strong data-i18n="modos.supervivencia.nombre">Survival</strong>
+                    <small data-i18n="modos.supervivencia.descripcion">Waves &amp; upgrades</small>
                 </button>
                 <button type="button" class="boton-modo" data-modo="duelo" aria-pressed="false">
-                    <strong>Duelo 1v1</strong>
-                    <small>Vidas y power-ups</small>
+                    <strong data-i18n="modos.duelo.nombre">1v1 Duel</strong>
+                    <small data-i18n="modos.duelo.descripcion">Lives &amp; power-ups</small>
                 </button>
                 <button type="button" class="boton-modo" data-modo="coop" aria-pressed="false">
-                    <strong>Co-op local</strong>
-                    <small>2 jugadores · teclado dividido</small>
+                    <strong data-i18n="modos.coop.nombre">Local Co-op</strong>
+                    <small data-i18n="modos.coop.descripcion">2 players · keyboard required</small>
                 </button>
                 <button type="button" class="boton-modo" data-modo="online-host" aria-pressed="false">
-                    <strong>Online · Crear sala</strong>
-                    <small>P2P · anfitrión</small>
+                    <strong data-i18n="modos.onlineHost.nombre">Online · Create room</strong>
+                    <small data-i18n="modos.onlineHost.descripcion">P2P · host</small>
                 </button>
                 <button type="button" class="boton-modo" data-modo="online-invitado" aria-pressed="false">
-                    <strong>Online · Unirse</strong>
-                    <small>P2P · invitado</small>
+                    <strong data-i18n="modos.onlineInvitado.nombre">Online · Join room</strong>
+                    <small data-i18n="modos.onlineInvitado.descripcion">P2P · guest</small>
                 </button>
             </div>
+            <div id="aviso-coop" class="aviso-coop oculta" role="status" aria-live="polite">
+                <span data-i18n="coop.aviso">Local co-op needs a physical keyboard for Player 2 (WASD + Enter).</span>
+                <button type="button" class="boton-menu" data-coop="jugar" data-i18n="coop.jugarIgual">Play anyway</button>
+                <button type="button" class="boton-menu" data-coop="cancelar" data-i18n="coop.cancelar">Cancel</button>
+            </div>
             <div id="acciones-mapa" class="acciones-pantalla"></div>
-            <p class="ayuda">Flechas/WASD para mover · Mouse o dedo para apuntar<br>Espacio para disparar · P o Escape para pausar · M para silenciar</p>
+            <p class="ayuda ayuda-escritorio"><span data-i18n="ayudas.escritorio.linea1">Arrow keys/WASD to move · Mouse or touch to aim</span><br><span data-i18n="ayudas.escritorio.linea2">Space to shoot · P or Escape to pause · M to mute</span></p>
+            <p class="ayuda ayuda-tactil" data-i18n="ayudas.tactil">Left joystick: move &amp; turn · Right joystick: aim · Red button: shoot</p>
         </section>
 
-        <section id="pantalla-sala" class="pantalla oculta" aria-label="Sala online">
-            <h2 id="sala-titulo">SALA ONLINE</h2>
+        <section id="pantalla-sala" class="pantalla oculta" aria-label="Online room" data-i18n-aria-label="sala.aria">
+            <h2 id="sala-titulo" data-i18n="sala.tituloBase">ONLINE ROOM</h2>
             <div class="sala-panel">
                 <div class="sala-fila">
-                    <span id="sala-estado" class="sala-estado" data-estado="inactiva">Desconectado</span>
+                    <span id="sala-estado" class="sala-estado" data-estado="inactiva">Disconnected</span>
                     <span id="sala-latencia" class="sala-latencia oculto">Ping 0 ms</span>
                 </div>
                 <p id="sala-mensaje" class="sala-mensaje"></p>
 
                 <label id="sala-bloque-nivel" class="sala-campo">
-                    <span>Mapa de la partida</span>
-                    <select id="sala-nivel" aria-label="Mapa de la partida online"></select>
+                    <span data-i18n="sala.mapa">Game map</span>
+                    <select id="sala-nivel" aria-label="Online game map" data-i18n-aria-label="sala.mapaAria"></select>
                 </label>
 
                 <div id="sala-bloque-host" class="sala-bloque">
                     <div class="sala-fila">
-                        <button type="button" class="boton-menu" data-sala="crear">1 · Generar oferta</button>
+                        <button type="button" class="boton-menu" data-sala="crear" data-i18n="sala.host.generarOferta">1 · Generate offer</button>
                     </div>
                     <label class="sala-campo">
-                        <span>Pasale este código al otro jugador</span>
-                        <textarea id="sala-oferta" class="sala-codigo" readonly placeholder="La oferta aparece acá..."></textarea>
+                        <span data-i18n="sala.host.compartirOferta">Share this code with the other player</span>
+                        <textarea id="sala-oferta" class="sala-codigo" readonly placeholder="The offer will appear here..." data-i18n-placeholder="sala.host.ofertaPlaceholder"></textarea>
                     </label>
                     <div class="sala-fila">
-                        <button type="button" class="boton-menu" data-sala="copiar-oferta">Copiar oferta</button>
+                        <button type="button" class="boton-menu" data-sala="copiar-oferta" data-i18n="sala.host.copiarOferta">Copy offer</button>
                     </div>
                     <label class="sala-campo">
-                        <span>2 · Pegá la respuesta que te devolvió</span>
-                        <textarea id="sala-respuesta-entrada" class="sala-codigo" placeholder="Pegá acá la respuesta del invitado..."></textarea>
+                        <span data-i18n="sala.host.pegarRespuesta">2 · Paste the reply you got back</span>
+                        <textarea id="sala-respuesta-entrada" class="sala-codigo" placeholder="Paste the guest's reply here..." data-i18n-placeholder="sala.host.respuestaPlaceholder"></textarea>
                     </label>
                     <div class="sala-fila">
-                        <button type="button" class="boton-menu" data-sala="conectar">3 · Conectar</button>
-                        <button type="button" class="boton-menu" data-sala="iniciar" disabled>Iniciar partida</button>
+                        <button type="button" class="boton-menu" data-sala="conectar" data-i18n="sala.host.conectar">3 · Connect</button>
+                        <button type="button" class="boton-menu" data-sala="iniciar" disabled data-i18n="sala.host.iniciar">Start game</button>
                     </div>
                 </div>
 
                 <div id="sala-bloque-invitado" class="sala-bloque">
                     <label class="sala-campo">
-                        <span>1 · Pegá la oferta del anfitrión</span>
-                        <textarea id="sala-oferta-entrada" class="sala-codigo" placeholder="Pegá acá la oferta del anfitrión..."></textarea>
+                        <span data-i18n="sala.invitado.pegarOferta">1 · Paste the host's offer</span>
+                        <textarea id="sala-oferta-entrada" class="sala-codigo" placeholder="Paste the host's offer here..." data-i18n-placeholder="sala.invitado.ofertaPlaceholder"></textarea>
                     </label>
                     <div class="sala-fila">
-                        <button type="button" class="boton-menu" data-sala="unirse">2 · Generar respuesta</button>
+                        <button type="button" class="boton-menu" data-sala="unirse" data-i18n="sala.invitado.generarRespuesta">2 · Generate reply</button>
                     </div>
                     <label class="sala-campo">
-                        <span>Devolvele este código al anfitrión</span>
-                        <textarea id="sala-respuesta" class="sala-codigo" readonly placeholder="La respuesta aparece acá..."></textarea>
+                        <span data-i18n="sala.invitado.devolverRespuesta">Send this code back to the host</span>
+                        <textarea id="sala-respuesta" class="sala-codigo" readonly placeholder="The reply will appear here..." data-i18n-placeholder="sala.invitado.respuestaPlaceholder"></textarea>
                     </label>
                     <div class="sala-fila">
-                        <button type="button" class="boton-menu" data-sala="copiar-respuesta">Copiar respuesta</button>
+                        <button type="button" class="boton-menu" data-sala="copiar-respuesta" data-i18n="sala.invitado.copiarRespuesta">Copy reply</button>
                     </div>
-                    <p class="sala-mensaje">Cuando el anfitrión conecte y arranque, la partida se inicia sola.</p>
+                    <p class="sala-mensaje" data-i18n="sala.invitado.espera">Once the host connects and starts, the game begins automatically.</p>
                 </div>
 
                 <div class="sala-fila">
-                    <button type="button" class="boton-menu" data-sala="reconectar">Reconectar</button>
-                    <button type="button" class="boton-menu" data-sala="cancelar">Volver al menú</button>
+                    <button type="button" class="boton-menu" data-sala="reconectar" data-i18n="sala.reconectar">Reconnect</button>
+                    <button type="button" class="boton-menu" data-sala="cancelar" data-i18n="sala.volverMenu">Back to menu</button>
                 </div>
             </div>
         </section>
 
-        <section id="pantalla-pausa" class="pantalla oculta" aria-label="Pausa">
-            <h2>PAUSA</h2>
+        <section id="pantalla-pausa" class="pantalla oculta" aria-label="Pause" data-i18n-aria-label="pausa.aria">
+            <h2 data-i18n="pausa.titulo">PAUSED</h2>
             <div class="acciones-pantalla">
-                <button type="button" class="boton-menu" data-menu="reanudar">Continuar</button>
-                <button type="button" class="boton-menu" data-menu="menu">Volver al menú</button>
+                <button type="button" class="boton-menu" data-menu="reanudar" data-i18n="pausa.continuar">Resume</button>
+                <button type="button" class="boton-menu" data-menu="menu" data-i18n="pausa.volverMenu">Back to menu</button>
             </div>
         </section>
 
-        <section id="pantalla-mejoras" class="pantalla oculta" aria-label="Mejoras entre oleadas">
-            <h2>MEJORÁ TU TANQUE</h2>
-            <p class="subtitulo">Elegí una mejora para la próxima oleada</p>
+        <section id="pantalla-mejoras" class="pantalla oculta" aria-label="Between-wave upgrades" data-i18n-aria-label="mejoras.aria">
+            <h2 data-i18n="mejoras.titulo">UPGRADE YOUR TANK</h2>
+            <p class="subtitulo" data-i18n="mejoras.subtitulo">Choose an upgrade for the next wave</p>
             <div id="opciones-mejoras" class="opciones-mejoras"></div>
         </section>
 
-        <section id="pantalla-fin" class="pantalla oculta" aria-label="Fin de la partida">
-            <h2 id="titulo-fin">DESTRUIDO</h2>
+        <section id="pantalla-fin" class="pantalla oculta" aria-label="Game over" data-i18n-aria-label="fin.aria">
+            <h2 id="titulo-fin">DESTROYED</h2>
             <p id="resumen-fin" class="subtitulo"></p>
             <div class="acciones-pantalla">
-                <button type="button" class="boton-menu" data-menu="reintentar">Reintentar</button>
-                <button type="button" class="boton-menu oculto" id="boton-reconectar-fin" data-menu="reconectar">Volver a la sala</button>
-                <button type="button" class="boton-menu" data-menu="menu">Menú principal</button>
+                <button type="button" class="boton-menu" data-menu="reintentar" data-i18n="fin.reintentar">Retry</button>
+                <button type="button" class="boton-menu oculto" id="boton-reconectar-fin" data-menu="reconectar" data-i18n="fin.volverSala">Back to room</button>
+                <button type="button" class="boton-menu" data-menu="menu" data-i18n="fin.menu">Main menu</button>
             </div>
         </section>
     </main>
 
-    <noscript>Este juego necesita JavaScript habilitado.</noscript>
+    <noscript>Battle Tank requires JavaScript to run.</noscript>
 
     <script src="lib/phaser.min.js"></script>
     <script type="module" src="src/main.js"></script>

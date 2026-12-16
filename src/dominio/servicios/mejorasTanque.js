@@ -1,31 +1,15 @@
 /**
  * Catálogo de mejoras del tanque.
  *
- * Cada entrada define cómo se muestra en la pantalla de mejoras y hasta
- * cuántas veces puede elegirse. Los efectos concretos los aplican los métodos
- * de Tanque y Arma, para que las reglas de cada entidad sigan en su lugar.
+ * Cada entrada define hasta cuántas veces puede elegirse; los textos visibles
+ * viven en el diccionario de idioma. Los efectos concretos los aplican los
+ * métodos de Tanque y Arma, para que las reglas sigan en su lugar.
  */
 export const TIPOS_MEJORA = Object.freeze({
-    velocidad: Object.freeze({
-        nombre: 'Velocidad',
-        descripcion: '+12% de velocidad y aceleración',
-        maximo: 5
-    }),
-    danio: Object.freeze({
-        nombre: 'Daño',
-        descripcion: '+10 de daño por disparo',
-        maximo: 5
-    }),
-    cadencia: Object.freeze({
-        nombre: 'Cadencia',
-        descripcion: '-10% de espera entre disparos',
-        maximo: 5
-    }),
-    blindaje: Object.freeze({
-        nombre: 'Blindaje',
-        descripcion: '+5 de reducción de daño',
-        maximo: 5
-    })
+    velocidad: Object.freeze({ maximo: 5 }),
+    danio: Object.freeze({ maximo: 5 }),
+    cadencia: Object.freeze({ maximo: 5 }),
+    blindaje: Object.freeze({ maximo: 5 })
 });
 
 /**

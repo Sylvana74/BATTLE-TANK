@@ -1,16 +1,7 @@
+import { idiomaApp } from '../../i18n/idiomaNavegador.js';
+
 const RUTA_SONIDO_ON = 'assets/graficos/controles/icon_sound.png';
 const RUTA_SONIDO_OFF = 'assets/graficos/controles/icon_sound_disabled.png';
-
-/** Texto del indicador de estado de la sala. */
-const TEXTO_ESTADO_SALA = Object.freeze({
-    inactiva: 'Desconectado',
-    generando: 'Generando código…',
-    'oferta-lista': 'Esperando respuesta',
-    'esperando-conexion': 'Conectando…',
-    conectada: 'Conectado',
-    desconectada: 'Conexión perdida',
-    error: 'Error'
-});
 
 /**
  * Interfaz HTML de la partida: menú principal, pausa, mejoras entre oleadas y
@@ -31,6 +22,15 @@ export class InterfazJuego {
     #modoSeleccionado;
     #temporizadorPista;
     #temporizadorCopia;
+    #idioma;
+    #bajaIdioma;
+    #pantallaActual;
+    #niveles;
+    #nivelesSala;
+    #vistaSala;
+    #opcionesMejoras;
+    #fin;
+    #silenciado;
 
     /**
      * @param {{alElegirNivel?: Function, alReanudar?: Function, alVolverAlMenu?: Function, alReintentar?: Function, alElegirMejora?: Function, alContinuar?: Function, alPausar?: Function, alElegirModoOnline?: Function, alCrearSala?: Function, alUnirseSala?: Function, alConectarSala?: Function, alIniciarPartidaOnline?: Function, alReconectarSala?: Function, alCancelarSala?: Function, alReconectar?: Function}} acciones
@@ -42,6 +42,15 @@ export class InterfazJuego {
         this.#modoSeleccionado = 'supervivencia';
         this.#temporizadorPista = null;
         this.#temporizadorCopia = null;
+        this.#idioma = idiomaApp;
+        this.#bajaIdioma = null;
+        this.#pantallaActual = null;
+        this.#niveles = [];
+        this.#nivelesSala = [];
+        this.#vistaSala = null;
+        this.#opcionesMejoras = [];
+        this.#fin = null;
+        this.#silenciado = false;
 
         this.#pantallas = {
             menu: document.getElementById('pantalla-menu'),
@@ -79,6 +88,7 @@ export class InterfazJuego {
             botonAjustes: document.getElementById('boton-ajustes'),
             panelAudio: document.getElementById('panel-audio'),
             pistaApuntado: document.getElementById('pista-apuntado'),
+            avisoCoop: document.getElementById('aviso-coop'),
             entradasAudio: Array.from(document.querySelectorAll('[data-audio]')),
             salidasAudio: new Map(
                 Array.from(document.querySelectorAll('[data-audio-valor]'))
@@ -86,6 +96,8 @@ export class InterfazJuego {
             )
         };
 
+        this.#aplicarTextosEstaticos();
+        this.#bajaIdioma = this.#idioma.suscribir(() => this.#actualizarIdioma());
         this.#vincularEventos();
     }
 
@@ -95,6 +107,12 @@ export class InterfazJuego {
         document.addEventListener('click', (evento) => {
             const objetivo = evento.target instanceof Element ? evento.target : null;
             if (!objetivo) {
+                return;
+            }
+
+            const botonIdioma = objetivo.closest('[data-idioma]');
+            if (botonIdioma) {
+                this.#idioma.cambiarIdioma(botonIdioma.dataset.idioma);
                 return;
             }
 
@@ -110,12 +128,26 @@ export class InterfazJuego {
                 return;
             }
 
+            const botonCoop = objetivo.closest('[data-coop]');
+            if (botonCoop) {
+                this.#accionCoop(botonCoop.dataset.coop);
+                return;
+            }
+
             const botonModo = objetivo.closest('[data-modo]');
             if (botonModo) {
                 const modo = botonModo.dataset.modo;
+
+                if (modo === 'coop' && this.#esTactilSinTeclado()) {
+                    this.#mostrarAvisoCoop();
+                    return;
+                }
+
                 if (modo === 'online-host' || modo === 'online-invitado') {
+                    this.#ocultarAvisoCoop();
                     this.#acciones.alElegirModoOnline?.(modo);
                 } else {
+                    this.#ocultarAvisoCoop();
                     this.seleccionarModo(modo);
                 }
                 return;
@@ -178,13 +210,55 @@ export class InterfazJuego {
             this.#actualizarSalidaAudio(canal, porcentaje);
         }, { signal });
 
-        // La pista de apuntado desaparece en cuanto el jugador toca el campo.
-        document.getElementById('juego')?.addEventListener('pointerdown', () => {
+        // La pista desaparece con el primer toque en cualquier control.
+        this.#contenedor?.addEventListener('pointerdown', () => {
             this.#ocultarPistaApuntado();
         }, { signal });
     }
 
-    /** Muestra la pista táctil de apuntado y la oculta a los 3 segundos. */
+    #aplicarTextosEstaticos() {
+        const alcance = this.#contenedor ?? document;
+
+        for (const elemento of alcance.querySelectorAll('[data-i18n]')) {
+            elemento.textContent = this.#idioma.t(elemento.dataset.i18n);
+        }
+
+        for (const elemento of alcance.querySelectorAll('[data-i18n-aria-label]')) {
+            elemento.setAttribute('aria-label', this.#idioma.t(elemento.dataset.i18nAriaLabel));
+        }
+
+        for (const elemento of alcance.querySelectorAll('[data-i18n-placeholder]')) {
+            elemento.setAttribute('placeholder', this.#idioma.t(elemento.dataset.i18nPlaceholder));
+        }
+
+        for (const elemento of alcance.querySelectorAll('[data-i18n-title]')) {
+            elemento.setAttribute('title', this.#idioma.t(elemento.dataset.i18nTitle));
+        }
+
+        for (const boton of alcance.querySelectorAll('[data-idioma]')) {
+            const activo = boton.dataset.idioma === this.#idioma.idioma;
+            boton.classList.toggle('activo', activo);
+            boton.setAttribute('aria-pressed', String(activo));
+        }
+    }
+
+    #actualizarIdioma() {
+        this.#aplicarTextosEstaticos();
+        this.#renderizarMapas();
+        this.#renderizarNivelesSala();
+        this.#renderizarTextosSala();
+
+        if (this.#pantallaActual === 'mejoras') {
+            this.#renderizarMejoras();
+        }
+        if (this.#pantallaActual === 'fin') {
+            this.#renderizarFin();
+        }
+
+        this.#reflejarSonido();
+    }
+
+    /** Muestra la pista táctil de controles y la oculta a los 4 segundos. */
     mostrarPistaApuntado() {
         const pista = this.#elementos.pistaApuntado;
         if (!pista) {
@@ -193,12 +267,35 @@ export class InterfazJuego {
 
         pista.classList.remove('oculta');
         clearTimeout(this.#temporizadorPista);
-        this.#temporizadorPista = setTimeout(() => this.#ocultarPistaApuntado(), 3000);
+        this.#temporizadorPista = setTimeout(() => this.#ocultarPistaApuntado(), 4000);
     }
 
     #ocultarPistaApuntado() {
         clearTimeout(this.#temporizadorPista);
         this.#elementos.pistaApuntado?.classList.add('oculta');
+    }
+
+    #esTactilSinTeclado() {
+        const tactil = window.matchMedia?.('(pointer: coarse) and (hover: none)');
+        const punteroFino = window.matchMedia?.('(any-pointer: fine)');
+
+        return Boolean(tactil?.matches && !punteroFino?.matches);
+    }
+
+    #mostrarAvisoCoop() {
+        this.#elementos.avisoCoop?.classList.remove('oculta');
+    }
+
+    #ocultarAvisoCoop() {
+        this.#elementos.avisoCoop?.classList.add('oculta');
+    }
+
+    #accionCoop(accion) {
+        if (accion === 'jugar') {
+            this.seleccionarModo('coop');
+        }
+
+        this.#ocultarAvisoCoop();
     }
 
     #alternarPanelAudio(forzar = null) {
@@ -251,11 +348,12 @@ export class InterfazJuego {
         }
     }
 
-    /**
-     * Genera un botón por mapa disponible en el menú principal.
-     * @param {Array<{id: string, nombre?: string}>} niveles
-     */
-    configurarMapas(niveles = []) {
+    #nombreMapa(nivel) {
+        const id = typeof nivel?.id === 'string' ? nivel.id : '';
+        return this.#idioma.t(`mapas.${id}`, null, nivel?.nombre ?? id);
+    }
+
+    #renderizarMapas() {
         const contenedor = document.getElementById('acciones-mapa');
         if (!contenedor) {
             return;
@@ -263,18 +361,46 @@ export class InterfazJuego {
 
         contenedor.replaceChildren();
 
-        for (const nivel of niveles) {
-            if (!nivel || typeof nivel.id !== 'string') {
-                continue;
-            }
-
+        for (const nivel of this.#niveles) {
             const boton = document.createElement('button');
             boton.type = 'button';
             boton.className = 'boton-menu';
             boton.dataset.menu = 'jugar';
             boton.dataset.nivel = nivel.id;
-            boton.textContent = `Jugar · ${nivel.nombre ?? nivel.id}`;
+            boton.textContent = this.#idioma.t('mapas.jugar', { mapa: this.#nombreMapa(nivel) });
             contenedor.appendChild(boton);
+        }
+    }
+
+    /**
+     * Genera un botón por mapa disponible en el menú principal.
+     * @param {Array<{id: string, nombre?: string}>} niveles
+     */
+    configurarMapas(niveles = []) {
+        this.#niveles = Array.isArray(niveles)
+            ? niveles.filter((nivel) => nivel && typeof nivel.id === 'string')
+            : [];
+        this.#renderizarMapas();
+    }
+
+    #renderizarNivelesSala() {
+        const select = this.#elementosSala.nivel;
+        if (!select) {
+            return;
+        }
+
+        const seleccionado = select.value;
+        select.replaceChildren();
+
+        for (const nivel of this.#nivelesSala) {
+            const opcion = document.createElement('option');
+            opcion.value = nivel.id;
+            opcion.textContent = this.#nombreMapa(nivel);
+            select.appendChild(opcion);
+        }
+
+        if (seleccionado && Array.from(select.options).some((opcion) => opcion.value === seleccionado)) {
+            select.value = seleccionado;
         }
     }
 
@@ -283,23 +409,10 @@ export class InterfazJuego {
      * @param {Array<{id: string, nombre?: string}>} niveles
      */
     configurarNivelesSala(niveles = []) {
-        const select = this.#elementosSala.nivel;
-        if (!select) {
-            return;
-        }
-
-        select.replaceChildren();
-
-        for (const nivel of niveles) {
-            if (!nivel || typeof nivel.id !== 'string') {
-                continue;
-            }
-
-            const opcion = document.createElement('option');
-            opcion.value = nivel.id;
-            opcion.textContent = nivel.nombre ?? nivel.id;
-            select.appendChild(opcion);
-        }
+        this.#nivelesSala = Array.isArray(niveles)
+            ? niveles.filter((nivel) => nivel && typeof nivel.id === 'string')
+            : [];
+        this.#renderizarNivelesSala();
     }
 
     /** @returns {string} id del mapa elegido en la sala */
@@ -316,25 +429,7 @@ export class InterfazJuego {
         const rol = vista.rol === 'invitado' ? 'invitado' : 'host';
         const elementos = this.#elementosSala;
 
-        if (elementos.titulo) {
-            elementos.titulo.textContent = rol === 'invitado' ? 'SALA · INVITADO' : 'SALA · ANFITRIÓN';
-        }
-
-        if (elementos.estado) {
-            elementos.estado.dataset.estado = estado;
-            elementos.estado.textContent = TEXTO_ESTADO_SALA[estado] ?? estado;
-        }
-
-        if (elementos.latencia) {
-            const latencia = Number.isFinite(vista.latencia) ? Math.round(vista.latencia) : 0;
-            const visible = estado === 'conectada';
-            elementos.latencia.classList.toggle('oculto', !visible);
-            elementos.latencia.textContent = `Ping ${latencia} ms`;
-        }
-
-        if (elementos.mensaje) {
-            elementos.mensaje.textContent = typeof vista.mensaje === 'string' ? vista.mensaje : '';
-        }
+        this.#vistaSala = { ...vista, estado, rol };
 
         if (elementos.oferta && typeof vista.oferta === 'string') {
             elementos.oferta.value = vista.oferta;
@@ -344,6 +439,49 @@ export class InterfazJuego {
             elementos.respuesta.value = vista.respuesta;
         }
 
+        this.#renderizarTextosSala();
+        this.#mostrar('sala');
+    }
+
+    #renderizarTextosSala() {
+        const vista = this.#vistaSala;
+        if (!vista) {
+            return;
+        }
+
+        const { estado, rol } = vista;
+        const elementos = this.#elementosSala;
+
+        if (elementos.titulo) {
+            elementos.titulo.textContent = this.#idioma.t(
+                rol === 'invitado' ? 'sala.titulo.invitado' : 'sala.titulo.host'
+            );
+        }
+
+        if (elementos.estado) {
+            elementos.estado.dataset.estado = estado;
+            elementos.estado.textContent = this.#idioma.t(`sala.estados.${estado}`, null, estado);
+        }
+
+        if (elementos.latencia) {
+            const latencia = Number.isFinite(vista.latencia) ? Math.round(vista.latencia) : 0;
+            const visible = estado === 'conectada';
+            elementos.latencia.classList.toggle('oculto', !visible);
+            elementos.latencia.textContent = this.#idioma.t('sala.ping', { ms: latencia });
+        }
+
+        if (elementos.mensaje) {
+            if (typeof vista.mensajeClave === 'string') {
+                elementos.mensaje.textContent = this.#idioma.t(
+                    vista.mensajeClave,
+                    vista.mensajeParams ?? null,
+                    typeof vista.mensaje === 'string' ? vista.mensaje : null
+                );
+            } else {
+                elementos.mensaje.textContent = typeof vista.mensaje === 'string' ? vista.mensaje : '';
+            }
+        }
+
         elementos.bloqueHost?.classList.toggle('oculto', rol !== 'host');
         elementos.bloqueInvitado?.classList.toggle('oculto', rol !== 'invitado');
         elementos.bloqueNivel?.classList.toggle('oculto', rol !== 'host');
@@ -351,8 +489,6 @@ export class InterfazJuego {
         if (elementos.botonIniciar) {
             elementos.botonIniciar.disabled = !(estado === 'conectada' && rol === 'host');
         }
-
-        this.#mostrar('sala');
     }
 
     /**
@@ -432,37 +568,68 @@ export class InterfazJuego {
         this.#mostrar('pausa');
     }
 
-    mostrarFin(titulo, resumen) {
-        if (this.#elementos.tituloFin) {
-            this.#elementos.tituloFin.textContent = titulo;
-        }
-        if (this.#elementos.resumenFin) {
-            this.#elementos.resumenFin.textContent = resumen;
-        }
+    /**
+     * @param {string} tituloClave clave i18n del título
+     * @param {{clave: string, params?: object}|string|null} resumen
+     */
+    mostrarFin(tituloClave, resumen = null) {
+        this.#fin = {
+            tituloClave,
+            resumen: resumen && typeof resumen === 'object' ? { ...resumen } : resumen
+        };
+        this.#renderizarFin();
         this.mostrarReconectar(false);
         this.#mostrar('fin');
     }
 
-    /**
-     * Muestra las mejoras disponibles. Si no queda ninguna, ofrece continuar.
-     * @param {Array<{tipo: string, nombre: string, descripcion: string, nivel: number, maximo: number}>} opciones
-     */
-    mostrarMejoras(opciones = []) {
-        const contenedor = this.#elementos.opcionesMejoras;
-
-        if (contenedor) {
-            contenedor.replaceChildren();
-
-            if (opciones.length === 0) {
-                contenedor.appendChild(this.#crearBotonContinuar());
-            } else {
-                for (const opcion of opciones) {
-                    contenedor.appendChild(this.#crearBotonMejora(opcion));
-                }
-            }
+    #renderizarFin() {
+        if (!this.#fin) {
+            return;
         }
 
+        const { tituloClave, resumen } = this.#fin;
+
+        if (this.#elementos.tituloFin) {
+            this.#elementos.tituloFin.textContent = this.#idioma.t(tituloClave);
+        }
+        if (this.#elementos.resumenFin) {
+            if (resumen && typeof resumen === 'object' && typeof resumen.clave === 'string') {
+                this.#elementos.resumenFin.textContent = this.#idioma.t(
+                    resumen.clave,
+                    resumen.params ?? null
+                );
+            } else {
+                this.#elementos.resumenFin.textContent = typeof resumen === 'string' ? resumen : '';
+            }
+        }
+    }
+
+    /**
+     * Muestra las mejoras disponibles. Si no queda ninguna, ofrece continuar.
+     * @param {Array<{tipo: string, nivel: number, maximo: number, nombre?: string, descripcion?: string}>} opciones
+     */
+    mostrarMejoras(opciones = []) {
+        this.#opcionesMejoras = Array.isArray(opciones) ? opciones.filter(Boolean) : [];
+        this.#renderizarMejoras();
         this.#mostrar('mejoras');
+    }
+
+    #renderizarMejoras() {
+        const contenedor = this.#elementos.opcionesMejoras;
+        if (!contenedor) {
+            return;
+        }
+
+        contenedor.replaceChildren();
+
+        if (this.#opcionesMejoras.length === 0) {
+            contenedor.appendChild(this.#crearBotonContinuar());
+            return;
+        }
+
+        for (const opcion of this.#opcionesMejoras) {
+            contenedor.appendChild(this.#crearBotonMejora(opcion));
+        }
     }
 
     ocultarTodo() {
@@ -493,19 +660,26 @@ export class InterfazJuego {
      * @param {boolean} silenciado
      */
     actualizarSonido(silenciado) {
+        this.#silenciado = Boolean(silenciado);
+        this.#reflejarSonido();
+    }
+
+    #reflejarSonido() {
         const boton = this.#elementos.botonSonido;
         if (!boton) {
             return;
         }
+
+        const silenciado = Boolean(this.#silenciado);
 
         if (this.#elementos.iconoSonido) {
             this.#elementos.iconoSonido.src = silenciado ? RUTA_SONIDO_OFF : RUTA_SONIDO_ON;
         }
         boton.setAttribute(
             'aria-label',
-            silenciado ? 'Activar sonido' : 'Silenciar sonido'
+            this.#idioma.t(silenciado ? 'comun.activarSonido' : 'comun.silenciarSonido')
         );
-        boton.classList.toggle('silenciado', Boolean(silenciado));
+        boton.classList.toggle('silenciado', silenciado);
     }
 
     #crearBotonMejora(opcion) {
@@ -515,13 +689,25 @@ export class InterfazJuego {
         boton.dataset.mejora = opcion.tipo;
 
         const nombre = document.createElement('strong');
-        nombre.textContent = opcion.nombre;
+        nombre.textContent = this.#idioma.t(
+            `mejoras.${opcion.tipo}.nombre`,
+            null,
+            opcion.nombre ?? opcion.tipo
+        );
 
         const descripcion = document.createElement('span');
-        descripcion.textContent = opcion.descripcion;
+        descripcion.textContent = this.#idioma.t(
+            `mejoras.${opcion.tipo}.descripcion`,
+            null,
+            opcion.descripcion ?? ''
+        );
 
         const nivel = document.createElement('small');
-        nivel.textContent = `Nivel ${opcion.nivel} → ${opcion.nivel + 1} de ${opcion.maximo}`;
+        nivel.textContent = this.#idioma.t('mejoras.nivel', {
+            nivel: opcion.nivel,
+            siguiente: opcion.nivel + 1,
+            maximo: opcion.maximo
+        });
 
         boton.append(nombre, descripcion, nivel);
         return boton;
@@ -532,11 +718,12 @@ export class InterfazJuego {
         boton.type = 'button';
         boton.className = 'boton-menu';
         boton.dataset.menu = 'continuar';
-        boton.textContent = 'Continuar';
+        boton.textContent = this.#idioma.t('mejoras.continuar');
         return boton;
     }
 
     #mostrar(clave) {
+        this.#pantallaActual = clave;
         for (const [nombre, pantalla] of Object.entries(this.#pantallas)) {
             if (!pantalla || !pantalla.classList) {
                 continue;
@@ -551,6 +738,8 @@ export class InterfazJuego {
     destruir() {
         clearTimeout(this.#temporizadorPista);
         clearTimeout(this.#temporizadorCopia);
+        this.#bajaIdioma?.();
+        this.#bajaIdioma = null;
         this.#controladorEventos.abort();
     }
 }
