@@ -1,0 +1,58 @@
+# 🛡️ BATTLE TANK
+
+Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), desarrollado en JavaScript puro bajo arquitectura MVC y Web Components. Pensado para entrar a jugar directamente desde el navegador sin descargas, instalaciones ni registros.
+
+🔗 **Demo en vivo:** [https://battle-tank-mauve.vercel.app](https://battle-tank-mauve.vercel.app)
+
+---
+
+## 🎮 Modos de Juego
+
+* **Supervivencia (1 Jugador):** Enfrentá oleadas progresivas de tanques enemigos, recolectá recursos y mejorá tu blindaje, velocidad y armamento entre rondas.
+* **Duelo 1v1:** Combate directo por rondas y vidas con aparición dinámica de *power-ups* en el campo de batalla.
+* **Co-op Local (2 Jugadores):** Partida cooperativa en la misma computadora utilizando teclado dividido.
+* **Multijugador Online P2P:** Creación y unión a salas remotas en tiempo real mediante conexión *peer-to-peer* (WebRTC / PeerJS) usando códigos de sala sin necesidad de servidor dedicado.
+
+---
+
+## 🗺️ Mapas Disponibles
+
+1. **Claro del bosque:** Terreno abierto con cobertura natural y rutas de flanqueo.
+2. **Puesto avanzado:** Base táctica con pasillos estrechos y puntos de control.
+3. **Dunas abiertas:** Escenario desértico de largo alcance y alta movilidad.
+4. **Fuerte del desierto:** Estructura fortificada ideal para emboscadas y combate cercano.
+5. **Centro urbano:** Calles y bloques destructibles que exigen precisión y cobertura.
+
+---
+
+## 🕹️ Controles
+
+### Jugador 1 (o modo individual)
+* **Movimiento:** `W` `A` `S` `D` o `Flechas de dirección`
+* **Apuntar:** `Mouse` (o dirección del tanque según modo)
+* **Disparar:** `Clic izquierdo` o `Barra espaciadora`
+
+### Jugador 2 (Co-op Local)
+* **Movimiento:** `Flechas de dirección`
+* **Disparar:** `Enter` / `Ctrl derecho`
+
+*(Incluye soporte adaptable para controles táctiles en pantallas móviles).*
+
+---
+
+## 🛠️ Stack Tecnológico y Arquitectura
+
+* **Frontend:** HTML5, CSS3, JavaScript (ES6+ Vanilla JS)
+* **Renderizado y Audio:** HTML5 Canvas 2D, Web Audio API (efectos de impacto y volumen espacial)
+* **Multijugador:** WebRTC / PeerJS (canal P2P directo entre navegadores)
+* **Arquitectura:** Separación estricta por capas (**Dominio**, **Infraestructura**, **Presentación**) bajo patrón MVC y Web Components nativos:
+  ```text
+  ├── index.html          # Punto de entrada de la aplicación
+  ├── css/                # Estilos de interfaz y HUD responsivo
+  ├── assets/             # Sprites, texturas de biomas y efectos sonoros
+  ├── lib/                # Librerías externas (PeerJS)
+  └── src/
+      ├── main.js         # Inicialización del ciclo de juego
+      ├── dominio/        # Lógica de reglas, ángulos, armas y mejoras
+      ├── infraestructura/# Adaptadores de entrada (teclado/táctil), audio y red P2P
+      └── presentacion/   # Controladores, vistas de Canvas, HUD y configuración JSON de niveles
