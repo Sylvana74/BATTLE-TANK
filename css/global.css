@@ -699,6 +699,7 @@ h2 {
 
 .sala-estado[data-estado='generando']::before,
 .sala-estado[data-estado='oferta-lista']::before,
+.sala-estado[data-estado='esperando-invitado']::before,
 .sala-estado[data-estado='esperando-conexion']::before {
     background: var(--alerta);
     animation: pulso 1s ease-in-out infinite;
@@ -787,6 +788,65 @@ h2 {
 .sala-codigo.copiado {
     border-color: var(--ok);
     box-shadow: 0 0 12px rgba(90, 212, 106, 0.45);
+}
+
+.sala-codigo-fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.sala-codigo-corto {
+    flex: 1 1 160px;
+    padding: 10px 14px;
+    color: #cfe8ff;
+    background: var(--fondo);
+    border: 1px dashed var(--borde);
+    border-radius: 8px;
+    font-family: ui-monospace, Consolas, 'Courier New', monospace;
+    font-size: clamp(20px, 5vw, 26px);
+    font-weight: 700;
+    letter-spacing: 0.35em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.sala-codigo-corto.copiado {
+    border-color: var(--ok);
+    box-shadow: 0 0 12px rgba(90, 212, 106, 0.45);
+}
+
+.sala-codigo-entrada {
+    width: 100%;
+    padding: 10px 12px;
+    color: var(--texto);
+    background: var(--fondo);
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+    font-family: ui-monospace, Consolas, 'Courier New', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.35em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.sala-manual {
+    margin-top: 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+}
+
+.sala-manual summary {
+    cursor: pointer;
+    color: var(--texto-tenue);
+    font-size: 13px;
+}
+
+.sala-manual[open] summary {
+    margin-bottom: 8px;
 }
 
 @keyframes pulso {

@@ -43,8 +43,9 @@ class CanalFalso {
     }
 }
 
-function crearSalaDePrueba() {
+function crearSalaDePrueba({ fabricaCodigo = null } = {}) {
     const canales = [];
+    const canalesCodigo = [];
     const partidas = [];
     const vistas = [];
     const sala = new SalaSesion({
@@ -52,13 +53,20 @@ function crearSalaDePrueba() {
             const canal = new CanalFalso(acciones);
             canales.push(canal);
             return canal;
-        }
+        },
+        crearCanalCodigo: fabricaCodigo
+            ? (acciones) => {
+                const canal = fabricaCodigo(acciones);
+                canalesCodigo.push(canal);
+                return canal;
+            }
+            : null
     });
 
     sala.registrarVista((vista) => vistas.push(vista));
     sala.registrarPartida((nivelId) => partidas.push(nivelId));
 
-    return { sala, canales, partidas, vistas };
+    return { sala, canales, canalesCodigo, partidas, vistas };
 }
 
 test('crearSala genera la oferta y deja el canal en la sesión', async () => {
@@ -216,4 +224,95 @@ test('la vista se puede registrar y liberar', () => {
     sala.quitarVista(vista);
     sala.reconectar();
     assert.equal(recibidas.length, 2);
+});
+
+/** Canal falso del modo por código (sin oferta/respuesta). */
+class CanalCodigoFalso {
+    constructor(acciones) {
+        this.acciones = acciones;
+        this.entradas = [];
+        this.enviados = [];
+        this.cerrado = false;
+        this.falla = false;
+    }
+
+    async entrar(codigo, rol) {
+        this.entradas.push({ codigo, rol });
+        return !this.falla;
+    }
+
+    enviar(mensaje) {
+        this.enviados.push(mensaje);
+        return true;
+    }
+
+    cerrar() {
+        this.cerrado = true;
+    }
+}
+
+test('crearSalaConCodigo abre la sala por código y espera al invitado', async () => {
+    const { sala, canalesCodigo, vistas } = crearSalaDePrueba({
+        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
+    });
+
+    assert.equal(await sala.crearSalaConCodigo(), true);
+    assert.equal(sala.estado, ESTADOS_SALA.ESPERANDO_INVITADO);
+    assert.equal(sala.rol, 'host');
+    assert.equal(sala.vista.codigo.length, 6);
+    assert.equal(canalesCodigo[0].entradas[0].codigo, sala.vista.codigo);
+    assert.equal(canalesCodigo[0].entradas[0].rol, 'host');
+    assert.equal(obtenerSesion().canal, canalesCodigo[0]);
+    assert.equal(obtenerSesion().rol, 'host');
+    assert.equal(vistas.at(-1).estado, ESTADOS_SALA.ESPERANDO_INVITADO);
+    assert.match(sala.vista.mensaje, new RegExp(sala.vista.codigo));
+});
+
+test('unirseConCodigo normaliza el código y entra como invitado', async () => {
+    const { sala, canalesCodigo } = crearSalaDePrueba({
+        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
+    });
+
+    assert.equal(await sala.unirseConCodigo(' tank-42 '), true);
+    assert.equal(sala.estado, ESTADOS_SALA.ESPERANDO_CONEXION);
+    assert.equal(sala.rol, 'invitado');
+    assert.equal(sala.vista.codigo, 'TANK42');
+    assert.deepEqual(canalesCodigo[0].entradas[0], { codigo: 'TANK42', rol: 'invitado' });
+    assert.equal(obtenerSesion().rol, 'invitado');
+});
+
+test('unirseConCodigo rechaza un código inválido sin abrir canal', async () => {
+    const { sala, canalesCodigo } = crearSalaDePrueba({
+        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
+    });
+
+    assert.equal(await sala.unirseConCodigo('abc'), false);
+    assert.equal(sala.estado, ESTADOS_SALA.ERROR);
+    assert.match(sala.vista.mensaje, /6 letras/);
+    assert.equal(canalesCodigo.length, 0);
+});
+
+test('el fallo del canal por código deja la sala en error', async () => {
+    const { sala, canalesCodigo } = crearSalaDePrueba({
+        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
+    });
+
+    await sala.crearSalaConCodigo();
+    canalesCodigo[0].acciones.alFallar('sala.mensajes.tiempoAgotado');
+
+    assert.equal(sala.estado, ESTADOS_SALA.ERROR);
+    assert.match(sala.vista.mensaje, /5 minutos/);
+    assert.equal(obtenerSesion().canal, null);
+});
+
+test('cuando el invitado entra, la sala por código queda conectada y el host puede iniciar', async () => {
+    const { sala, canalesCodigo } = crearSalaDePrueba({
+        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
+    });
+
+    await sala.crearSalaConCodigo();
+    canalesCodigo[0].acciones.alConectar();
+
+    assert.equal(sala.estado, ESTADOS_SALA.CONECTADA);
+    assert.equal(sala.iniciarPartida('bosque-claro'), true);
 });

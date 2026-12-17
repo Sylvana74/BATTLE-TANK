@@ -2,6 +2,7 @@ import { ControladorPartida } from '../controladores/controladorPartida.js';
 import { InterfazJuego } from './interfazJuego.js';
 import { AudioJuego } from '../../infraestructura/adaptadores/audioJuego.js';
 import { obtenerSalaOnline } from '../../infraestructura/red/salaSesion.js';
+import { esCodigoSalaValido, normalizarCodigoSala } from '../../infraestructura/red/codigoSala.js';
 import { cerrarSesion } from '../../infraestructura/red/sesionRed.js';
 import { TEXTURAS_TILES } from '../datos/texturas.js';
 import { idiomaApp } from '../../i18n/idiomaNavegador.js';
@@ -54,6 +55,7 @@ export class EscenaJuego extends Phaser.Scene {
     #sala;
     #salaAbierta;
     #rolSala;
+    #codigoSalaInicial;
     #textoHud;
     #textoHudAnterior;
     #textoVida;
@@ -101,6 +103,7 @@ export class EscenaJuego extends Phaser.Scene {
         this.#sala = null;
         this.#salaAbierta = false;
         this.#rolSala = 'host';
+        this.#codigoSalaInicial = null;
         this.#textoHud = null;
         this.#textoHudAnterior = '';
         this.#textoVida = null;
@@ -152,10 +155,18 @@ export class EscenaJuego extends Phaser.Scene {
         this.#salaAbierta = Boolean(datos.salaAbierta);
 
         // Atajo de demostración: ?sala=host o ?sala=invitado abre la sala directo.
+        // ?sala=CODIGO (6 letras) entra como invitado con el código cargado.
         const salaParam = parametros.get('sala');
         if (!tieneDatos && (salaParam === 'host' || salaParam === 'invitado')) {
             this.#salaAbierta = true;
             this.#modoSolicitado = salaParam === 'invitado' ? 'online-invitado' : 'online-host';
+        } else if (!tieneDatos && salaParam) {
+            const codigo = normalizarCodigoSala(salaParam);
+            if (esCodigoSalaValido(codigo)) {
+                this.#salaAbierta = true;
+                this.#modoSolicitado = 'online-invitado';
+                this.#codigoSalaInicial = codigo;
+            }
         }
 
         this.#controladorAtajos = new AbortController();
@@ -229,7 +240,8 @@ export class EscenaJuego extends Phaser.Scene {
             this,
             this.#nivel,
             this.#audio,
-            this.#modoSolicitado
+            this.#modoSolicitado,
+            { redDiferida: this.#salaAbierta && !this.#iniciarDirecto }
         );
         this.#controlador.iniciar();
 
@@ -247,6 +259,9 @@ export class EscenaJuego extends Phaser.Scene {
 
         if (this.#salaAbierta) {
             this.#abrirSala(this.#modoSolicitado);
+            if (this.#codigoSalaInicial) {
+                this.#sala?.unirseConCodigo(this.#codigoSalaInicial);
+            }
         }
 
         // Solo con ?depurar=1: permite inspeccionar la partida desde la consola.
@@ -767,8 +782,10 @@ export class EscenaJuego extends Phaser.Scene {
         this.#interfaz = new InterfazJuego({
             alElegirNivel: (id, modo) => this.#iniciarNivel(id, modo),
             alElegirModoOnline: (modo) => this.#abrirSala(modo),
-            alCrearSala: () => this.#sala?.crearSala(),
-            alUnirseSala: (codigo) => this.#sala?.unirse(codigo),
+            alCrearSala: () => this.#sala?.crearSalaConCodigo(),
+            alUnirseSala: (codigo) => this.#sala?.unirseConCodigo(codigo),
+            alCrearSalaManual: () => this.#sala?.crearSala(),
+            alUnirseSalaManual: (codigo) => this.#sala?.unirse(codigo),
             alConectarSala: (codigo) => this.#sala?.conectar(codigo),
             alIniciarPartidaOnline: () => this.#iniciarPartidaOnline(),
             alReconectarSala: () => this.#sala?.reconectar(),

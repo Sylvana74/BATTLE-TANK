@@ -136,10 +136,12 @@ export class ControladorPartida {
     #recargaHudActiva;
     #recargarPendiente;
     #disparoPuntero;
+    #redDiferida;
 
-    constructor(escena, nivel = null, audio = null, modo = 'supervivencia') {
+    constructor(escena, nivel = null, audio = null, modo = 'supervivencia', opciones = {}) {
         this.#escena = escena;
         this.#audio = audio;
+        this.#redDiferida = Boolean(opciones?.redDiferida);
         this.#modoSolicitado = modo === 'duelo'
             ? 'duelo'
             : (modo === 'coop'
@@ -221,7 +223,11 @@ export class ControladorPartida {
             this.#iniciarOleada(enemigosIniciales);
         }
 
-        this.#registrarRed();
+        // En la sala previa, el canal le pertenece a SalaSesion: la partida
+        // registra sus manejadores recién cuando la escena arranca a jugar.
+        if (!this.#redDiferida) {
+            this.#registrarRed();
+        }
     }
 
     #crearModo() {

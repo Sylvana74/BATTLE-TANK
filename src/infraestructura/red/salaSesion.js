@@ -1,5 +1,7 @@
 import { CanalP2P } from './canalP2P.js';
+import { CanalTrystero } from './canalTrystero.js';
 import { obtenerSesion } from './sesionRed.js';
+import { esCodigoSalaValido, generarCodigoSala, normalizarCodigoSala } from './codigoSala.js';
 import { TIPOS_MENSAJE, crearMensaje, esVersionCompatible } from './protocoloRed.js';
 import { tipoDeCodigo } from './senalizacion.js';
 import { traducir } from '../../i18n/idioma.js';
@@ -14,6 +16,7 @@ export const ESTADOS_SALA = Object.freeze({
     INACTIVA: 'inactiva',
     GENERANDO: 'generando',
     OFERTA_LISTA: 'oferta-lista',
+    ESPERANDO_INVITADO: 'esperando-invitado',
     ESPERANDO_CONEXION: 'esperando-conexion',
     CONECTADA: 'conectada',
     DESCONECTADA: 'desconectada',
@@ -35,9 +38,11 @@ const CLAVE_MENSAJE_INICIAL = 'sala.mensajes.inicial';
  */
 export class SalaSesion {
     #crearCanal;
+    #crearCanalCodigo;
     #canal;
     #estado;
     #rol;
+    #codigoSala;
     #oferta;
     #respuesta;
     #nivelId;
@@ -50,18 +55,21 @@ export class SalaSesion {
     #alPartida;
 
     /**
-     * @param {{crearCanal?: (acciones: object) => object, traductor?: (clave: string, params: object) => string}} opciones
-     *   `crearCanal` permite inyectar un canal falso en las pruebas.
+     * @param {{crearCanal?: (acciones: object) => object, crearCanalCodigo?: (acciones: object) => object, traductor?: (clave: string, params: object) => string}} opciones
+     *   `crearCanal` (modo manual) y `crearCanalCodigo` (sala por código)
+     *   permiten inyectar canales falsos en las pruebas.
      *   `traductor` permite inyectar el idioma; por defecto se muestra en español.
      */
-    constructor({ crearCanal = null, traductor = null } = {}) {
+    constructor({ crearCanal = null, crearCanalCodigo = null, traductor = null } = {}) {
         this.#crearCanal = crearCanal;
+        this.#crearCanalCodigo = crearCanalCodigo;
         this.#traductor = typeof traductor === 'function'
             ? traductor
             : (clave, params) => traducir(clave, 'es', params);
         this.#canal = null;
         this.#estado = ESTADOS_SALA.INACTIVA;
         this.#rol = null;
+        this.#codigoSala = '';
         this.#oferta = '';
         this.#respuesta = '';
         this.#nivelId = null;
@@ -91,6 +99,7 @@ export class SalaSesion {
         return {
             estado: this.#estado,
             rol: this.#rol,
+            codigo: this.#codigoSala,
             oferta: this.#oferta,
             respuesta: this.#respuesta,
             nivelId: this.#nivelId,
@@ -166,6 +175,91 @@ export class SalaSesion {
         } catch {
             this.#cerrarCanal();
             this.#fallar('sala.mensajes.errorGenerarOferta');
+            return false;
+        } finally {
+            this.#emitir();
+        }
+    }
+
+    /**
+     * Crea una sala con código corto (señalización por relays públicos).
+     * @returns {Promise<boolean>}
+     */
+    async crearSalaConCodigo() {
+        this.#reiniciar();
+
+        const fabrica = this.#crearCanalCodigo ?? this.#crearCanal;
+        if (!fabrica) {
+            this.#fallar('sala.mensajes.sinP2P');
+            return false;
+        }
+
+        this.#rol = 'host';
+        this.#codigoSala = generarCodigoSala();
+        this.#estado = ESTADOS_SALA.ESPERANDO_INVITADO;
+        this.#establecerMensaje('sala.mensajes.salaLista', { codigo: this.#codigoSala });
+        this.#emitir();
+
+        try {
+            const canal = fabrica(this.#acciones());
+            this.#canal = canal;
+            obtenerSesion().canal = canal;
+            obtenerSesion().rol = 'host';
+
+            const iniciada = await canal.entrar(this.#codigoSala, 'host');
+            if (!iniciada) {
+                throw new Error('No se pudo abrir la sala');
+            }
+            return true;
+        } catch {
+            this.#cerrarCanal();
+            this.#fallar('sala.mensajes.errorSala');
+            return false;
+        } finally {
+            this.#emitir();
+        }
+    }
+
+    /**
+     * Se une a una sala existente con el código corto (lado invitado).
+     * @param {string} codigo
+     * @returns {Promise<boolean>}
+     */
+    async unirseConCodigo(codigo) {
+        this.#reiniciar();
+
+        const limpio = normalizarCodigoSala(codigo);
+        if (!esCodigoSalaValido(limpio)) {
+            this.#fallar('sala.mensajes.codigoInvalido');
+            return false;
+        }
+
+        const fabrica = this.#crearCanalCodigo ?? this.#crearCanal;
+        if (!fabrica) {
+            this.#fallar('sala.mensajes.sinP2P');
+            return false;
+        }
+
+        this.#rol = 'invitado';
+        this.#codigoSala = limpio;
+        this.#estado = ESTADOS_SALA.ESPERANDO_CONEXION;
+        this.#establecerMensaje('sala.mensajes.esperandoAnfitrion', { codigo: limpio });
+        this.#emitir();
+
+        try {
+            const canal = fabrica(this.#acciones());
+            this.#canal = canal;
+            obtenerSesion().canal = canal;
+            obtenerSesion().rol = 'invitado';
+
+            const iniciada = await canal.entrar(limpio, 'invitado');
+            if (!iniciada) {
+                throw new Error('No se pudo entrar a la sala');
+            }
+            return true;
+        } catch {
+            this.#cerrarCanal();
+            this.#fallar('sala.mensajes.errorSala');
             return false;
         } finally {
             this.#emitir();
@@ -322,7 +416,11 @@ export class SalaSesion {
                 this.#establecerMensaje('sala.mensajes.desconectado');
                 this.#emitir();
             },
-            alRecibir: (mensaje) => this.#recibir(mensaje)
+            alRecibir: (mensaje) => this.#recibir(mensaje),
+            alFallar: (clave) => {
+                this.#cerrarCanal();
+                this.#fallar(clave);
+            }
         };
     }
 
@@ -361,6 +459,7 @@ export class SalaSesion {
         this.#cerrarCanal();
         this.#estado = ESTADOS_SALA.INACTIVA;
         this.#rol = null;
+        this.#codigoSala = '';
         this.#oferta = '';
         this.#respuesta = '';
         this.#nivelId = null;
@@ -417,7 +516,8 @@ let salaUnica = null;
 export function obtenerSalaOnline() {
     if (!salaUnica) {
         salaUnica = new SalaSesion({
-            crearCanal: (acciones) => new CanalP2P(acciones)
+            crearCanal: (acciones) => new CanalP2P(acciones),
+            crearCanalCodigo: (acciones) => new CanalTrystero(acciones)
         });
     }
     return salaUnica;

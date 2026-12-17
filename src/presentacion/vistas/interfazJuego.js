@@ -1,4 +1,5 @@
 import { idiomaApp } from '../../i18n/idiomaNavegador.js';
+import { crearEnlaceSala, normalizarCodigoSala } from '../../infraestructura/red/codigoSala.js';
 
 /**
  * Interfaz HTML de la partida: menú principal, pausa, mejoras entre oleadas y
@@ -66,6 +67,8 @@ export class InterfazJuego {
             bloqueNivel: document.getElementById('sala-bloque-nivel'),
             bloqueHost: document.getElementById('sala-bloque-host'),
             bloqueInvitado: document.getElementById('sala-bloque-invitado'),
+            codigo: document.getElementById('sala-codigo'),
+            codigoEntrada: document.getElementById('sala-codigo-entrada'),
             oferta: document.getElementById('sala-oferta'),
             ofertaEntrada: document.getElementById('sala-oferta-entrada'),
             respuesta: document.getElementById('sala-respuesta'),
@@ -242,6 +245,15 @@ export class InterfazJuego {
 
         document.addEventListener('input', (evento) => {
             const entrada = evento.target;
+
+            if (entrada instanceof HTMLInputElement && entrada.id === 'sala-codigo-entrada') {
+                const limpio = normalizarCodigoSala(entrada.value).slice(0, 6);
+                if (entrada.value !== limpio) {
+                    entrada.value = limpio;
+                }
+                return;
+            }
+
             if (!(entrada instanceof HTMLInputElement) || !entrada.dataset.audio) {
                 return;
             }
@@ -251,6 +263,15 @@ export class InterfazJuego {
 
             this.#acciones.alCambiarVolumen?.(canal, porcentaje / 100);
             this.#actualizarSalidaAudio(canal, porcentaje);
+        }, { signal });
+
+        document.addEventListener('keydown', (evento) => {
+            if (evento.key !== 'Enter' || evento.target?.id !== 'sala-codigo-entrada') {
+                return;
+            }
+
+            evento.preventDefault();
+            this.#accionSala('unirse-codigo');
         }, { signal });
 
         // La pista desaparece con el primer toque en cualquier control.
@@ -488,6 +509,12 @@ export class InterfazJuego {
 
         this.#vistaSala = { ...vista, estado, rol };
 
+        if (elementos.codigo) {
+            elementos.codigo.textContent = typeof vista.codigo === 'string' && vista.codigo.length > 0
+                ? vista.codigo
+                : '------';
+        }
+
         if (elementos.oferta && typeof vista.oferta === 'string') {
             elementos.oferta.value = vista.oferta;
         }
@@ -563,8 +590,23 @@ export class InterfazJuego {
             case 'crear':
                 this.#acciones.alCrearSala?.();
                 break;
-            case 'unirse':
-                this.#acciones.alUnirseSala?.(this.#elementosSala.ofertaEntrada?.value ?? '');
+            case 'unirse-codigo':
+                this.#acciones.alUnirseSala?.(this.#elementosSala.codigoEntrada?.value ?? '');
+                break;
+            case 'copiar-codigo':
+                this.#copiarTexto(this.#vistaSala?.codigo, this.#elementosSala.codigo);
+                break;
+            case 'copiar-link':
+                this.#copiarTexto(
+                    crearEnlaceSala(this.#vistaSala?.codigo ?? '', window.location.href),
+                    this.#elementosSala.codigo
+                );
+                break;
+            case 'crear-manual':
+                this.#acciones.alCrearSalaManual?.();
+                break;
+            case 'unirse-manual':
+                this.#acciones.alUnirseSalaManual?.(this.#elementosSala.ofertaEntrada?.value ?? '');
                 break;
             case 'conectar':
                 this.#acciones.alConectarSala?.(this.#elementosSala.respuestaEntrada?.value ?? '');
@@ -599,22 +641,35 @@ export class InterfazJuego {
             return;
         }
 
+        this.#copiarTexto(campo.value, campo);
+    }
+
+    /**
+     * Copia un texto al portapapeles y confirma con un destello en el elemento.
+     * @param {string|null|undefined} texto
+     * @param {HTMLElement|null|undefined} elemento
+     */
+    #copiarTexto(texto, elemento) {
+        if (!texto || !elemento) {
+            return;
+        }
+
         const confirmar = () => {
-            campo.classList.add('copiado');
+            elemento.classList.add('copiado');
             clearTimeout(this.#temporizadorCopia);
             this.#temporizadorCopia = setTimeout(() => {
-                campo.classList.remove('copiado');
+                elemento.classList.remove('copiado');
             }, 1600);
         };
 
         if (navigator.clipboard?.writeText) {
-            navigator.clipboard.writeText(campo.value).then(confirmar).catch(() => {
-                campo.select();
+            navigator.clipboard.writeText(texto).then(confirmar).catch(() => {
+                elemento.select?.();
             });
             return;
         }
 
-        campo.select();
+        elemento.select?.();
     }
 
     mostrarMenu() {
