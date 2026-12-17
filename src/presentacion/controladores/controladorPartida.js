@@ -497,7 +497,7 @@ export class ControladorPartida {
         this.#ocultarTutorial();
     }
 
-    #toggleTutorial() {
+    toggleTutorial() {
         const tutorialGuardado = leerTutorialGuardado(this.#escena.sys.game.localStorage);
 
         if (tutorialGuardado && tutorialGuardado.completado) {

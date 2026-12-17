@@ -757,7 +757,7 @@ export class EscenaJuego extends Phaser.Scene {
             },
             alAlternarSonido: () => this.#alternarSonido(),
             alCambiarVolumen: (canal, valor) => this.#audio?.establecerVolumen(canal, valor),
-            alToggleTutorial: () => this.#controlador.#toggleTutorial(),
+            alToggleTutorial: () => this.#controlador.toggleTutorial(),
         });
 
         this.#interfaz.actualizarAjustesAudio(this.#audio ? this.#audio.ajustes : {});
