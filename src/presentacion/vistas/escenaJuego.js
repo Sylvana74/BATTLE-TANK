@@ -67,6 +67,7 @@ export class EscenaJuego extends Phaser.Scene {
     #alRedimensionar;
     #alApuntarPuntero;
     #alPulsarPuntero;
+    #alSoltarPuntero;
     #controladorAtajos;
     #estadoUiAnterior;
     #idioma;
@@ -113,6 +114,7 @@ export class EscenaJuego extends Phaser.Scene {
         this.#alRedimensionar = null;
         this.#alApuntarPuntero = null;
         this.#alPulsarPuntero = null;
+        this.#alSoltarPuntero = null;
         this.#controladorAtajos = null;
         this.#estadoUiAnterior = null;
         this.#idioma = null;
@@ -179,6 +181,8 @@ export class EscenaJuego extends Phaser.Scene {
         this.load.image('tanqueCanon2', 'assets/graficos/sprites/tankGreen_barrel1.png');
         this.load.image('enemigoCuerpo', 'assets/graficos/sprites/tankBody_red.png');
         this.load.image('enemigoCanon', 'assets/graficos/sprites/tankRed_barrel1.png');
+        this.load.image('enemigoCuerpoJefe', 'assets/graficos/sprites/tankBody_bigRed.png');
+        this.load.image('enemigoCanonJefe', 'assets/graficos/sprites/tankRed_barrel1.png');
 
         this.load.image('balaJugador', 'assets/graficos/sprites/bulletBlue1_outline.png');
         this.load.image('balaJugador2', 'assets/graficos/sprites/bulletGreen1_outline.png');
@@ -681,10 +685,40 @@ export class EscenaJuego extends Phaser.Scene {
                 return;
             }
             this.#controlador.apuntarA(puntero.x, puntero.y);
+
+            // En escritorio el clic izquierdo también dispara; en táctil el
+            // disparo es del joystick derecho.
+            if (this.#esPunteroDeMouse(puntero)) {
+                this.#controlador.presionarDisparoPuntero?.();
+            }
+        };
+
+        this.#alSoltarPuntero = () => {
+            this.#controlador?.soltarDisparoPuntero?.();
         };
 
         this.input.on('pointermove', this.#alApuntarPuntero);
         this.input.on('pointerdown', this.#alPulsarPuntero);
+        this.input.on('pointerup', this.#alSoltarPuntero);
+        this.input.on('pointerupoutside', this.#alSoltarPuntero);
+        window.addEventListener('blur', this.#alSoltarPuntero, {
+            signal: this.#controladorAtajos.signal
+        });
+    }
+
+    /**
+     * Distingue el mouse del dedo/lápiz para no disparar con un toque suelto
+     * en móvil. Si el navegador no informa el tipo, asume mouse salvo que el
+     * puntero venga marcado como táctil.
+     * @param {object} puntero
+     * @returns {boolean}
+     */
+    #esPunteroDeMouse(puntero) {
+        const tipo = puntero?.event?.pointerType ?? puntero?.pointerType;
+        if (typeof tipo === 'string') {
+            return tipo === 'mouse';
+        }
+        return puntero?.wasTouch !== true;
     }
 
     /**
@@ -756,8 +790,7 @@ export class EscenaJuego extends Phaser.Scene {
                 this.#sincronizarPantallas();
             },
             alAlternarSonido: () => this.#alternarSonido(),
-            alCambiarVolumen: (canal, valor) => this.#audio?.establecerVolumen(canal, valor),
-            alToggleTutorial: () => this.#controlador.toggleTutorial(),
+            alCambiarVolumen: (canal, valor) => this.#audio?.establecerVolumen(canal, valor)
         });
 
         this.#interfaz.actualizarAjustesAudio(this.#audio ? this.#audio.ajustes : {});
@@ -1217,6 +1250,10 @@ export class EscenaJuego extends Phaser.Scene {
         }
         if (this.input && this.#alPulsarPuntero) {
             this.input.off('pointerdown', this.#alPulsarPuntero);
+        }
+        if (this.input && this.#alSoltarPuntero) {
+            this.input.off('pointerup', this.#alSoltarPuntero);
+            this.input.off('pointerupoutside', this.#alSoltarPuntero);
         }
 
         this.#interfaz?.destruir();

@@ -2,6 +2,10 @@ import { ReglasModo } from './reglasModo.js';
 import { GestorOleadas } from '../servicios/gestorOleadas.js';
 import { GestorPowerUps } from '../servicios/gestorPowerUps.js';
 import {
+    TOTAL_OLEADAS_SUPERVIVENCIA,
+    extenderOleadas
+} from '../servicios/escaladoOleadas.js';
+import {
     MejorasTanque,
     TIPOS_MEJORA
 } from '../servicios/mejorasTanque.js';
@@ -24,9 +28,12 @@ export class ReglasSupervivencia extends ReglasModo {
     #estado;
     #oleadaPendiente;
 
-    constructor(oleadas = [], { intervaloPowerUp = INTERVALO_POWER_UP } = {}) {
+    constructor(oleadas = [], {
+        intervaloPowerUp = INTERVALO_POWER_UP,
+        totalOleadas = TOTAL_OLEADAS_SUPERVIVENCIA
+    } = {}) {
         super();
-        this.#gestor = new GestorOleadas(oleadas);
+        this.#gestor = new GestorOleadas(extenderOleadas(oleadas, totalOleadas));
         this.#gestorPowerUps = new GestorPowerUps({ intervalo: intervaloPowerUp });
         this.#mejoras = new MejorasTanque();
         this.#estado = 'jugando';

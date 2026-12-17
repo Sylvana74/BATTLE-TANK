@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     TOPE_ENEMIGOS_OLEADA,
+    TOTAL_OLEADAS_SUPERVIVENCIA,
     objetivoEnemigosOleada,
-    completarSpawns
+    completarSpawns,
+    extenderOleadas
 } from '../src/dominio/servicios/escaladoOleadas.js';
 
 test('supervivencia individual escala 5 / 8 / 11', () => {
@@ -103,4 +105,40 @@ test('completarSpawns tolera variantes nulas o inválidas', () => {
     });
 
     assert.deepEqual(resultado, [{ x: 7, y: 8 }]);
+});
+
+test('extenderOleadas repite el diseño hasta el total sin mutar la entrada', () => {
+    const original = [
+        { enemigos: [{ x: 1, y: 2 }] },
+        { enemigos: [{ x: 3, y: 4 }] }
+    ];
+
+    const extendidas = extenderOleadas(original, 5);
+
+    assert.equal(extendidas.length, 5);
+    assert.deepEqual(extendidas.map((oleada) => oleada.enemigos[0].x), [1, 3, 1, 3, 1]);
+    assert.notEqual(extendidas[0], original[0]);
+    assert.notEqual(extendidas[0].enemigos[0], original[0].enemigos[0]);
+    assert.deepEqual(original, [
+        { enemigos: [{ x: 1, y: 2 }] },
+        { enemigos: [{ x: 3, y: 4 }] }
+    ]);
+});
+
+test('extenderOleadas usa diez oleadas por defecto y filtra entradas inválidas', () => {
+    assert.equal(
+        extenderOleadas([{ enemigos: [{ x: 1, y: 1 }] }]).length,
+        TOTAL_OLEADAS_SUPERVIVENCIA
+    );
+    assert.deepEqual(extenderOleadas([]), []);
+    assert.deepEqual(extenderOleadas(null), []);
+    assert.deepEqual(extenderOleadas([{ enemigos: [] }, null]), []);
+});
+
+test('extenderOleadas recorta cuando el nivel ya supera el total', () => {
+    const oleadas = Array.from({ length: 4 }, (_, indice) => ({
+        enemigos: [{ x: indice, y: 0 }]
+    }));
+
+    assert.equal(extenderOleadas(oleadas, 2).length, 2);
 });

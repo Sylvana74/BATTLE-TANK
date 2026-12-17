@@ -1,5 +1,5 @@
 import { EstadoEnemigo } from './estadoEnemigo.js';
-import { RADIO_DETECCION, UMBRAL_LLEGADA } from '../constantesIA.js';
+import { UMBRAL_LLEGADA } from '../constantesIA.js';
 
 /**
  * Patrulla: recorre puntos fijos alrededor de su origen.
@@ -14,7 +14,7 @@ export class EstadoPatrulla extends EstadoEnemigo {
     }
 
     evaluarTransicion(enemigo, contexto) {
-        return enemigo.distanciaAlJugador(contexto) <= RADIO_DETECCION
+        return enemigo.distanciaAlJugador(contexto) <= enemigo.radioDeteccion
             ? 'persecucion'
             : null;
     }

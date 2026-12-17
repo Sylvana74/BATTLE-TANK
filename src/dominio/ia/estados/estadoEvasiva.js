@@ -29,7 +29,7 @@ export class EstadoEvasiva extends EstadoEnemigo {
 
         const entrada = enemigo.entradaHacia(punto.x, punto.y);
         entrada.disparar = jugador
-            ? enemigo.puedeDispararA(jugador.x, jugador.y)
+            ? enemigo.puedeDispararA(jugador.x, jugador.y, contexto)
             : false;
 
         return entrada;

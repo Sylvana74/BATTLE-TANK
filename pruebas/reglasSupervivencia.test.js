@@ -90,3 +90,28 @@ test('ajustarEnemigosOleada cuenta los enemigos realmente creados', () => {
     assert.equal(reglas.alEliminarEnemigo({}), null);
     assert.deepEqual(reglas.alEliminarEnemigo({}), { tipo: 'intermedio' });
 });
+
+test('un nivel de tres oleadas se juega como campaña de diez y termina en victoria', () => {
+    const reglas = new ReglasSupervivencia([
+        oleada(2),
+        oleada(3),
+        oleada(4)
+    ]);
+    reglas.iniciar({});
+
+    assert.equal(reglas.obtenerEstadoHud().totalOleadas, 10);
+
+    for (let numero = 1; numero <= 10; numero += 1) {
+        assert.equal(reglas.obtenerEstadoHud().oleada, numero);
+
+        reglas.ajustarEnemigosOleada(1);
+        const accion = reglas.alEliminarEnemigo({});
+
+        if (numero < 10) {
+            assert.deepEqual(accion, { tipo: 'intermedio' });
+            reglas.continuar({ iniciarOleada: () => {} });
+        } else {
+            assert.deepEqual(accion, { tipo: 'victoria' });
+        }
+    }
+});

@@ -1,15 +1,21 @@
 import { normalizarAngulo, diferenciaAngular } from '../valor/angulos.js';
 import { colisionanCirculos } from '../servicios/colisiones.js';
+import { hayLineaDeVista, murosEnSegmento } from '../servicios/lineaVista.js';
 import { EstadoPatrulla } from './estados/estadoPatrulla.js';
 import { EstadoPersecucion } from './estados/estadoPersecucion.js';
 import { EstadoEvasiva } from './estados/estadoEvasiva.js';
 import {
     ALCANCE_DISPARO,
     ALINEACION_AVANCE,
+    DISTANCIA_EVASION,
     DISTANCIA_HUIDA,
+    DISTANCIA_PREFERIDA,
     MARGEN_COBERTURA,
     MARGEN_DISTANCIA,
+    MARGEN_FLANQUEO,
+    RADIO_DETECCION,
     RADIO_PATRULLA,
+    RADIO_PERDIDA,
     TOLERANCIA_DISPARO,
     TOLERANCIA_GIRO
 } from './constantesIA.js';
@@ -29,8 +35,22 @@ export class EnemigoIA {
     #puntosPatrulla;
     #indicePatrulla;
     #objetivo;
+    #radioDeteccion;
+    #radioPerdida;
+    #alcanceDisparo;
+    #toleranciaDisparo;
+    #distanciaPreferida;
 
-    constructor({ tanque, origenPatrulla = null, radioPatrulla = RADIO_PATRULLA } = {}) {
+    constructor({
+        tanque,
+        origenPatrulla = null,
+        radioPatrulla = RADIO_PATRULLA,
+        radioDeteccion = RADIO_DETECCION,
+        radioPerdida = RADIO_PERDIDA,
+        alcanceDisparo = ALCANCE_DISPARO,
+        toleranciaDisparo = TOLERANCIA_DISPARO,
+        distanciaPreferida = DISTANCIA_PREFERIDA
+    } = {}) {
         if (!tanque) {
             throw new Error('EnemigoIA requiere un tanque');
         }
@@ -43,6 +63,11 @@ export class EnemigoIA {
         };
         this.#estadoActual = this.#estados.patrulla;
         this.#objetivo = { x: tanque.x, y: tanque.y };
+        this.#radioDeteccion = numeroPositivo(radioDeteccion, RADIO_DETECCION);
+        this.#radioPerdida = numeroPositivo(radioPerdida, RADIO_PERDIDA);
+        this.#alcanceDisparo = numeroPositivo(alcanceDisparo, ALCANCE_DISPARO);
+        this.#toleranciaDisparo = numeroPositivo(toleranciaDisparo, TOLERANCIA_DISPARO);
+        this.#distanciaPreferida = numeroPositivo(distanciaPreferida, DISTANCIA_PREFERIDA);
 
         const radio = Number.isFinite(radioPatrulla) && radioPatrulla > 0
             ? radioPatrulla
@@ -65,6 +90,11 @@ export class EnemigoIA {
     get estadoActual() { return this.#estadoActual.nombre; }
     get objetivoMovimiento() { return { ...this.#objetivo }; }
     get porcentajeVida() { return this.#tanque.porcentajeVida; }
+    get radioDeteccion() { return this.#radioDeteccion; }
+    get radioPerdida() { return this.#radioPerdida; }
+    get alcanceDisparo() { return this.#alcanceDisparo; }
+    get toleranciaDisparo() { return this.#toleranciaDisparo; }
+    get distanciaPreferida() { return this.#distanciaPreferida; }
 
     /**
      * Avanza un frame de IA.
@@ -91,13 +121,15 @@ export class EnemigoIA {
     }
 
     /**
-     * Indica si la torreta está alineada con un objetivo y dentro del alcance.
+     * Indica si la torreta está alineada con un objetivo, dentro del alcance y
+     * con línea de vista libre (sin muros de por medio).
      * Lo usan los estados para decidir si disparar.
      * @param {number} x
      * @param {number} y
+     * @param {{muros?: Array<object>}} contexto
      * @returns {boolean}
      */
-    puedeDispararA(x, y) {
+    puedeDispararA(x, y, contexto = {}) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) {
             return false;
         }
@@ -106,12 +138,154 @@ export class EnemigoIA {
         const dy = y - this.#tanque.y;
         const distancia = Math.hypot(dx, dy);
 
-        if (distancia < 1 || distancia > ALCANCE_DISPARO) {
+        if (distancia < 1 || distancia > this.#alcanceDisparo) {
             return false;
         }
 
         const angulo = normalizarAngulo((Math.atan2(dx, -dy) * 180) / Math.PI);
-        return Math.abs(diferenciaAngular(this.#tanque.anguloTorreta, angulo)) <= TOLERANCIA_DISPARO;
+        if (Math.abs(diferenciaAngular(this.#tanque.anguloTorreta, angulo)) > this.#toleranciaDisparo) {
+            return false;
+        }
+
+        return hayLineaDeVista(
+            this.#tanque.x,
+            this.#tanque.y,
+            x,
+            y,
+            murosActivos(contexto)
+        );
+    }
+
+    /**
+     * Indica si el jugador está a la vista (sin muros que tapen el segmento).
+     * @param {{jugador?: {x: number, y: number}, muros?: Array<object>}} contexto
+     * @returns {boolean}
+     */
+    hayLineaDeVistaAJugador(contexto = {}) {
+        const jugador = contexto?.jugador;
+        if (!jugador || !Number.isFinite(jugador.x) || !Number.isFinite(jugador.y)) {
+            return false;
+        }
+
+        return hayLineaDeVista(
+            this.#tanque.x,
+            this.#tanque.y,
+            jugador.x,
+            jugador.y,
+            murosActivos(contexto)
+        );
+    }
+
+    /**
+     * Punto intermedio para rodear el muro que tapa la línea al jugador.
+     *
+     * Si ya hay línea de vista devuelve la posición del jugador. Si no, rodea
+     * el primer muro bloqueante por el lado que deja ver al jugador y no
+     * encima al tanque en otro muro.
+     *
+     * @param {{x: number, y: number}} jugador
+     * @param {Array<object>} muros
+     * @returns {{x: number, y: number}}
+     */
+    buscarPuntoDeFlanqueo(jugador, muros = []) {
+        const tanque = this.#tanque;
+        const objetivo = puntoValido(jugador)
+            ? { x: jugador.x, y: jugador.y }
+            : { x: tanque.x, y: tanque.y };
+        const listaMuros = Array.isArray(muros) ? muros : [];
+
+        if (hayLineaDeVista(tanque.x, tanque.y, objetivo.x, objetivo.y, listaMuros)) {
+            return objetivo;
+        }
+
+        const bloqueantes = murosEnSegmento(
+            tanque.x,
+            tanque.y,
+            objetivo.x,
+            objetivo.y,
+            listaMuros
+        );
+        const muro = bloqueantes[0];
+        if (!muro) {
+            return objetivo;
+        }
+
+        const dx = objetivo.x - tanque.x;
+        const dy = objetivo.y - tanque.y;
+        const distancia = Math.hypot(dx, dy) || 1;
+        // Perpendicular unitaria al segmento tanque → jugador.
+        const px = -dy / distancia;
+        const py = dx / distancia;
+        const separacion = muro.radio + tanque.radio + MARGEN_FLANQUEO;
+
+        const candidatos = [
+            { x: muro.x + px * separacion, y: muro.y + py * separacion },
+            { x: muro.x - px * separacion, y: muro.y - py * separacion }
+        ].filter((punto) => !listaMuros.some((otro) =>
+            otro &&
+            otro.activo !== false &&
+            colisionanCirculos({ ...punto, radio: tanque.radio }, otro)
+        ));
+
+        if (candidatos.length === 0) {
+            return objetivo;
+        }
+
+        const conVista = candidatos.filter((punto) =>
+            hayLineaDeVista(punto.x, punto.y, objetivo.x, objetivo.y, listaMuros)
+        );
+        const opciones = conVista.length > 0 ? conVista : candidatos;
+
+        return opciones.sort(
+            (a, b) => Math.hypot(a.x - tanque.x, a.y - tanque.y)
+                - Math.hypot(b.x - tanque.x, b.y - tanque.y)
+        )[0];
+    }
+
+    /**
+     * Punto lateral para esquivar fuego enemigo sin dejar de apuntar al
+     * jugador. Elige el lado libre de muros y, si ambos lo están, el que
+     * conserva línea de vista.
+     *
+     * @param {{x: number, y: number}} jugador
+     * @param {Array<object>} muros
+     * @returns {{x: number, y: number}|null}
+     */
+    puntoDeEvasion(jugador, muros = []) {
+        if (!puntoValido(jugador)) {
+            return null;
+        }
+
+        const tanque = this.#tanque;
+        const dx = jugador.x - tanque.x;
+        const dy = jugador.y - tanque.y;
+        const distancia = Math.hypot(dx, dy) || 1;
+        const px = -dy / distancia;
+        const py = dx / distancia;
+        const listaMuros = Array.isArray(muros) ? muros : [];
+
+        const candidatos = [
+            {
+                x: tanque.x + px * DISTANCIA_EVASION,
+                y: tanque.y + py * DISTANCIA_EVASION
+            },
+            {
+                x: tanque.x - px * DISTANCIA_EVASION,
+                y: tanque.y - py * DISTANCIA_EVASION
+            }
+        ].filter((punto) => !listaMuros.some((muro) =>
+            muro &&
+            muro.activo !== false &&
+            colisionanCirculos({ ...punto, radio: tanque.radio }, muro)
+        ));
+
+        if (candidatos.length === 0) {
+            return null;
+        }
+
+        return candidatos.find((punto) =>
+            hayLineaDeVista(punto.x, punto.y, jugador.x, jugador.y, listaMuros)
+        ) ?? candidatos[0];
     }
 
     #cambiarEstado(nombre) {
@@ -309,4 +483,18 @@ function entradaVacia() {
         girarDerecha: false,
         disparar: false
     };
+}
+
+function puntoValido(punto) {
+    return Boolean(punto) && Number.isFinite(punto.x) && Number.isFinite(punto.y);
+}
+
+function murosActivos(contexto = {}) {
+    return Array.isArray(contexto?.muros)
+        ? contexto.muros.filter((muro) => muro && muro.activo !== false)
+        : [];
+}
+
+function numeroPositivo(valor, defecto) {
+    return Number.isFinite(valor) && valor > 0 ? valor : defecto;
 }

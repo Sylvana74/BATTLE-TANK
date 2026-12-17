@@ -11,6 +11,17 @@
 /** Tope duro de enemigos por oleada para que el mundo no se sature. */
 export const TOPE_ENEMIGOS_OLEADA = 16;
 
+/** Oleadas que dura una partida de supervivencia (la última es la del jefe). */
+export const TOTAL_OLEADAS_SUPERVIVENCIA = 10;
+
+/**
+ * Enemigos de la oleada del jefe.
+ *
+ * Se recorta a propósito: el jefe ya concentra la presión y una horda completa
+ * de escoltas volvería la pelea injusta.
+ */
+export const ENEMIGOS_OLEADA_JEFE = 7;
+
 const PERFILES = Object.freeze({
     1: Object.freeze({ base: 5, porOleada: 3, tope: 11 }),
     2: Object.freeze({ base: 8, porOleada: 4, tope: 16 })
@@ -98,4 +109,40 @@ export function completarSpawns(definiciones = [], {
 
 function clavePunto(punto) {
     return `${punto.x}:${punto.y}`;
+}
+
+/**
+ * Extiende la lista de oleadas de un nivel hasta un total fijo.
+ *
+ * Los niveles guardan pocas oleadas de diseño; la campaña de supervivencia las
+ * repite en ciclo para llegar al total (y la última se juega como oleada de
+ * jefe). Las oleadas devueltas son copias: no se muta el JSON del nivel.
+ *
+ * @param {Array<{enemigos: Array<object>}>} oleadas
+ * @param {number} total
+ * @returns {Array<{enemigos: Array<object>}>}
+ */
+export function extenderOleadas(oleadas = [], total = TOTAL_OLEADAS_SUPERVIVENCIA) {
+    const lista = (Array.isArray(oleadas) ? oleadas : [])
+        .filter((oleada) => oleada && Array.isArray(oleada.enemigos) && oleada.enemigos.length > 0)
+        .map((oleada) => ({
+            ...oleada,
+            enemigos: oleada.enemigos.map((enemigo) => ({ ...enemigo }))
+        }));
+
+    if (lista.length === 0) {
+        return [];
+    }
+
+    const meta = Number.isFinite(total) && total > 0
+        ? Math.floor(total)
+        : TOTAL_OLEADAS_SUPERVIVENCIA;
+
+    return Array.from({ length: meta }, (_, indice) => {
+        const base = lista[indice % lista.length];
+        return {
+            ...base,
+            enemigos: base.enemigos.map((enemigo) => ({ ...enemigo }))
+        };
+    });
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     VERSION_PROTOCOLO,
     TIPOS_MENSAJE,
+    LIMITES_SNAPSHOT,
     entradaVacia,
     normalizarEntrada,
     redondear,
@@ -173,6 +174,63 @@ test('esSnapshotValido rechaza muros activos o avisos de oleada mal formados', (
     );
     assert.equal(
         esSnapshotValido({ ...valido, eventoOleada: { secuencia: 1, oleada: '2' } }),
+        false
+    );
+});
+
+test('esSnapshotValido limita el tamaño de los arreglos', () => {
+    const valido = {
+        t: 1,
+        jugadores: [],
+        enemigos: [],
+        balas: [],
+        powerUps: [],
+        hud: {}
+    };
+
+    const enemigosDeMas = Array.from(
+        { length: LIMITES_SNAPSHOT.enemigos + 1 },
+        () => ({ x: 1, y: 2 })
+    );
+    const balasDeMas = Array.from(
+        { length: LIMITES_SNAPSHOT.balas + 1 },
+        () => ({ x: 0, y: 0 })
+    );
+
+    assert.equal(esSnapshotValido({ ...valido, enemigos: enemigosDeMas }), false);
+    assert.equal(esSnapshotValido({ ...valido, balas: balasDeMas }), false);
+    assert.equal(
+        esSnapshotValido({
+            ...valido,
+            murosActivos: Array.from(
+                { length: LIMITES_SNAPSHOT.murosActivos + 1 },
+                (_, indice) => indice
+            )
+        }),
+        false
+    );
+});
+
+test('esSnapshotValido valida los enemigos y acepta su arquetipo', () => {
+    const valido = {
+        t: 1,
+        jugadores: [],
+        enemigos: [],
+        balas: [],
+        powerUps: [],
+        hud: {}
+    };
+
+    assert.equal(
+        esSnapshotValido({ ...valido, enemigos: [{ x: 1, y: 2, tipo: 'jefe', vida: 10 }] }),
+        true
+    );
+    assert.equal(
+        esSnapshotValido({ ...valido, enemigos: [{ x: 1, y: 2 }, { x: Number.NaN, y: 2 }] }),
+        false
+    );
+    assert.equal(
+        esSnapshotValido({ ...valido, enemigos: [{ x: 1, y: 2, tipo: 42 }] }),
         false
     );
 });

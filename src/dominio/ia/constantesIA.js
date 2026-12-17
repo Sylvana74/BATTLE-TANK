@@ -43,3 +43,9 @@ export const ALCANCE_DISPARO = 520;
 
 /** Diferencia angular máxima entre torreta y objetivo para disparar. */
 export const TOLERANCIA_DISPARO = 8;
+
+/** Separación al rodear un muro al flanquear. */
+export const MARGEN_FLANQUEO = 36;
+
+/** Desplazamiento lateral al esquivar fuego enemigo. */
+export const DISTANCIA_EVASION = 140;

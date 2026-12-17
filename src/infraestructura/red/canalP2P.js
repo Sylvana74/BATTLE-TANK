@@ -8,6 +8,17 @@ const NOMBRE_CANAL = 'battle-tank';
 const ESPERA_ICE_MS = 3000;
 
 /**
+ * Servidores ICE.
+ *
+ * Con STUN alcanza para la mayoría de los NAT domésticos. Las redes simétricas
+ * (algunas corporativas o móviles) necesitan un TURN de relay: hoy no hay uno
+ * configurado, por eso la conexión puede fallar entre esas redes.
+ */
+const SERVIDORES_ICE = Object.freeze([
+    Object.freeze({ urls: 'stun:stun.l.google.com:19302' })
+]);
+
+/**
  * Canal de datos WebRTC entre dos jugadores.
  *
  * La señalización es manual (oferta/respuesta como texto copiable), así que
@@ -150,7 +161,7 @@ export class CanalP2P {
 
     #crearConexion() {
         this.#conexion = new RTCPeerConnection({
-            iceServers: [],
+            iceServers: SERVIDORES_ICE,
             iceCandidatePoolSize: 0
         });
 

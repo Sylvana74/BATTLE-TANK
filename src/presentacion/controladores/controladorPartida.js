@@ -14,8 +14,10 @@ import { ReglasDuelo } from '../../dominio/modos/reglasDuelo.js';
 import { EnemigoIA } from '../../dominio/ia/enemigoIA.js';
 import {
     objetivoEnemigosOleada,
-    completarSpawns
+    completarSpawns,
+    ENEMIGOS_OLEADA_JEFE
 } from '../../dominio/servicios/escaladoOleadas.js';
+import { ARQUETIPOS_ENEMIGOS, arquetipoParaOleada } from '../../dominio/servicios/arquetiposEnemigos.js';
 import { anguloHacia } from '../../dominio/valor/angulos.js';
 import {
     EntradaTeclado,
@@ -46,14 +48,16 @@ import {
 import { ANCHO_MUNDO, ALTO_MUNDO } from '../../configuracionJuego.js';
 import { TIPOS_MURO, POWER_UPS_VISUALES } from '../datos/escenario.js';
 import { crearDetectorAvisoOleada } from '../vistas/avisoOleada.js';
-import { leerTutorialGuardado, guardarTutorial } from '../../i18n/idioma.js';
 
 const RADIO_TANQUE = 38;
 const RADIO_ENEMIGO = 38;
-const VIDA_ENEMIGO = 75;
 const MUNICION_JUGADOR = 40;
 const ESCUDO_RESPAWN = 2;
 const ESCALA_DIFICULTAD_OLEADA = 0.08;
+/** Tope de velocidad enemiga: sin esto, la oleada 10 los vuelve inalcanzables. */
+const FACTOR_VELOCIDAD_MAXIMA = 1.3;
+/** Tope de cadencia enemiga: evita ráfagas imposibles en oleadas altas. */
+const FACTOR_CADENCIA_MAXIMA = 1.4;
 const DEMORA_RESPAWN_JUGADOR = 2;
 const MAX_POWER_UPS = 3;
 const INTERVALO_APARICION_ENEMIGO = 1;
@@ -118,15 +122,11 @@ export class ControladorPartida {
     #avisoOleadaPendiente;
     #ultimaOleadaIniciada;
     #detectorAvisoOleada;
-    #tutorialPaso;
-    #ultimaAccionTutorial;
-    #bannerTutorial;
     #avisoSinMunicionPendiente;
     #intentoDisparoSinMunicionAnterior;
     #recargaHudActiva;
     #recargarPendiente;
-    #bannerTutorialHTML = null;
-
+    #disparoPuntero;
 
     constructor(escena, nivel = null, audio = null, modo = 'supervivencia') {
         this.#escena = escena;
@@ -158,13 +158,11 @@ export class ControladorPartida {
         this.#avisoOleadaPendiente = null;
         this.#ultimaOleadaIniciada = 0;
         this.#detectorAvisoOleada = crearDetectorAvisoOleada();
-        this.#tutorialPaso = 0;
-        this.#ultimaAccionTutorial = 0;
-        this.#bannerTutorial = null;
         this.#avisoSinMunicionPendiente = false;
         this.#intentoDisparoSinMunicionAnterior = false;
         this.#recargaHudActiva = false;
         this.#recargarPendiente = false;
+        this.#disparoPuntero = false;
         this.#jugador2 = null;
         this.#entradaJugador2 = null;
         this.#puntoCamara = null;
@@ -197,7 +195,6 @@ export class ControladorPartida {
         this.#crearEntradas();
         this.#crearTanque();
         this.#crearVista();
-        this.#crearBannerTutorialHTML();
         if (this.#cantidadJugadores > 1) {
             this.#crearJugador2();
         }
@@ -215,13 +212,6 @@ export class ControladorPartida {
         }
 
         this.#registrarRed();
-
-        // Verificar si el tutorial debe mostrarse en la primera partida
-        const almacenamiento = typeof window !== 'undefined' ? window.localStorage : this.#escena?.sys?.game?.localStorage;
-        const tutorialGuardado = leerTutorialGuardado(almacenamiento);
-        if (!tutorialGuardado || !tutorialGuardado.completado) {
-            this.#mostrarTutorial();
-        }
     }
 
     #crearModo() {
@@ -369,189 +359,6 @@ export class ControladorPartida {
         this.#contenedor.setScale(2);
     }
 
-    #crearBannerTutorialHTML() {
-        // Eliminar banner previo si existiera para evitar duplicados
-        const existente = document.getElementById('banner-tutorial');
-        if (existente && existente.parentNode) {
-            existente.parentNode.removeChild(existente);
-        }
-
-        // Crear el banner de tutorial como elemento HTML (consistente con HUD)
-        this.#bannerTutorialHTML = document.createElement('div');
-        this.#bannerTutorialHTML.id = 'banner-tutorial';
-        this.#bannerTutorialHTML.className = 'banner-tutorial oculta';
-        this.#bannerTutorialHTML.setAttribute('aria-label', 'Tutorial');
-        this.#bannerTutorialHTML.setAttribute('role', 'alert');
-
-        const contenido = document.createElement('div');
-        contenido.className = 'banner-contenido';
-
-        const pasos = [
-            { num: '1', texto: 'Paso 1/3: Mover el tanque', oculta: false },
-            { num: '2', texto: 'Paso 2/3: Disparar', oculta: true },
-            { num: '3', texto: 'Paso 3/3: Recargar munición (R) o tocar el indicador', oculta: true }
-        ];
-
-        for (const p of pasos) {
-            const span = document.createElement('span');
-            span.className = p.oculta ? 'banner-paso oculta' : 'banner-paso';
-            span.setAttribute('data-paso', p.num);
-            span.textContent = p.texto;
-            contenido.appendChild(span);
-        }
-
-        const botonSaltar = document.createElement('button');
-        botonSaltar.className = 'boton-saltar';
-        botonSaltar.setAttribute('aria-label', 'Saltar / Skip tutorial');
-        botonSaltar.textContent = 'Saltar / Skip';
-        botonSaltar.addEventListener('click', function () {
-            this.#saltarTutorial();
-        }.bind(this));
-        contenido.appendChild(botonSaltar);
-
-        this.#bannerTutorialHTML.appendChild(contenido);
-
-        // Insertar después del pista-apuntado (que está después del minimapa)
-        const pistaApuntado = document.getElementById('pista-apuntado');
-        if (pistaApuntado && pistaApuntado.parentNode) {
-            pistaApuntado.parentNode.insertBefore(this.#bannerTutorialHTML, pistaApuntado.nextSibling);
-        } else {
-            document.body.appendChild(this.#bannerTutorialHTML);
-        }
-    }
-
-    #mostrarTutorial() {
-        if (!this.#bannerTutorialHTML) {
-            return;
-        }
-        if (this.#tutorialPaso === 0 || this.#tutorialPaso >= 3) {
-            this.#tutorialPaso = 1;
-            this.#actualizarBannerPaso(1);
-        }
-        this.#bannerTutorialHTML.classList.remove('oculta');
-        this.#bannerTutorialHTML.style.display = 'flex';
-    }
-
-    #ocultarTutorial() {
-        if (!this.#bannerTutorialHTML) {
-            return;
-        }
-        this.#bannerTutorialHTML.classList.add('oculta');
-        this.#bannerTutorialHTML.style.display = 'none';
-    }
-
-    #saltarTutorial() {
-        const almacenamiento = typeof window !== 'undefined' ? window.localStorage : this.#escena?.sys?.game?.localStorage;
-        this.#ocultarTutorial();
-        guardarTutorial(almacenamiento, true);
-        this.#tutorialPaso = 0;
-    }
-
-    #actualizarTutorial(dt) {
-        if (this.#tutorialPaso <= 0 || this.#tutorialPaso > 3) {
-            return;
-        }
-
-        const ahora = performance.now();
-        const umbral = 500;
-
-        // Verificar si pasó suficiente tiempo desde la última acción
-        if (ahora - this.#ultimaAccionTutorial < umbral) {
-            return;
-        }
-
-        // Paso 1: Tanque se mueve
-        if (this.#tutorialPaso === 1) {
-            const entradas = this.#fusionarEntradas();
-            const estaMoviendo =
-                (entradas.adelante || entradas.atras || entradas.girarIzquierda || entradas.girarDerecha) &&
-                !this.#tanque.estaDestruido;
-
-            if (estaMoviendo) {
-                this.#tutorialPaso = 2;
-                this.#ultimaAccionTutorial = ahora;
-                this.#actualizarBannerPaso(2);
-            }
-            return;
-        }
-
-        // Paso 2: Dispara
-        if (this.#tutorialPaso === 2) {
-            const entradas = this.#fusionarEntradas();
-            if (entradas.disparar && this.#tanque.arma.municionActual > 0) {
-                this.#tutorialPaso = 3;
-                this.#ultimaAccionTutorial = ahora;
-                this.#actualizarBannerPaso(3);
-            }
-            return;
-        }
-
-        // Paso 3: Recarga (munición baja + R presionado) O toca el indicador de munición
-        if (this.#tutorialPaso === 3) {
-            const entradas = this.#fusionarEntradas();
-            const municionBaja = this.#tanque && this.#tanque.arma && this.#tanque.arma.municionActual <= 10;
-
-            // Si presionó R y hay munición baja
-            if (entradas.recargar && municionBaja) {
-                this.#tutorialPaso = 4; // completado
-                this.#guardarYOcultarTutorial();
-                return;
-            }
-
-            // Si la munición se acabó sola
-            if (this.#tanque && this.#tanque.arma && this.#tanque.arma.municionActual <= 0) {
-                this.#tutorialPaso = 4; // completado
-                this.#guardarYOcultarTutorial();
-            }
-        }
-    }
-
-    #actualizarBannerPaso(paso) {
-        if (!this.#bannerTutorialHTML) {
-            return;
-        }
-
-        const spans = this.#bannerTutorialHTML.querySelectorAll('.banner-paso');
-        if (!spans || spans.length < 3) {
-            return;
-        }
-
-        // Ocultar todos los pasos
-        spans.forEach((span) => span.classList.add('oculta'));
-
-        // Mostrar el paso actual
-        const pasoSpan = spans[paso - 1];
-        if (pasoSpan) {
-            pasoSpan.classList.remove('oculta');
-        }
-    }
-
-    #guardarYOcultarTutorial() {
-        const almacenamiento = typeof window !== 'undefined' ? window.localStorage : this.#escena?.sys?.game?.localStorage;
-        guardarTutorial(almacenamiento, true);
-        this.#ocultarTutorial();
-    }
-
-    toggleTutorial() {
-        const almacenamiento = typeof window !== 'undefined' ? window.localStorage : this.#escena?.sys?.game?.localStorage;
-        const tutorialGuardado = leerTutorialGuardado(almacenamiento);
-
-        if (tutorialGuardado && tutorialGuardado.completado) {
-            // Tutorial ya completado, ocultar si está visible
-            this.#ocultarTutorial();
-            return;
-        }
-
-        if (this.#tutorialPaso >= 3) {
-            // En proceso pero marcado como completado, reiniciar
-            this.#saltarTutorial();
-            return;
-        }
-
-        // Tutorial no completado, mostrar
-        this.#mostrarTutorial();
-    }
-
     #crearJugador2() {
         const base = this.#nivel.jugador;
         const x = Math.min(ANCHO_MUNDO - RADIO_TANQUE, Math.max(RADIO_TANQUE, base.x + 110));
@@ -663,16 +470,22 @@ export class ControladorPartida {
         }
 
         // Dificultad creciente: los enemigos de cada oleada salen más rápidos
-        // y con más cadencia, además de ser más numerosos.
-        const oleada = this.#modo?.obtenerEstadoHud(this.#contextoModo())?.oleada ?? 1;
+        // y con más cadencia, además de ser más numerosos y variados.
+        const hud = this.#modo?.obtenerEstadoHud(this.#contextoModo()) ?? {};
+        const oleada = hud.oleada ?? 1;
+        const totalOleadas = hud.totalOleadas ?? 0;
+        const esOleadaJefe = this.#modo?.id === 'supervivencia' &&
+            totalOleadas > 0 &&
+            oleada >= totalOleadas;
         const factor = 1 + Math.max(0, oleada - 1) * ESCALA_DIFICULTAD_OLEADA;
-        const planificadas = this.#escalarSpawns(definiciones, oleada);
+        const planificadas = this.#escalarSpawns(definiciones, oleada, { esOleadaJefe });
 
         // Aparición escalonada: uno cada ~1 s para que la oleada no se sienta
         // como un embudo instantáneo.
-        this.#colaEnemigos = planificadas.map((definicion) => ({
+        this.#colaEnemigos = planificadas.map((definicion, indice) => ({
             definicion,
-            factorDificultad: factor
+            factorDificultad: factor,
+            arquetipo: arquetipoParaOleada(oleada, indice, { esJefe: esOleadaJefe })
         }));
         this.#tiempoAparicionEnemigo = 0;
 
@@ -701,15 +514,19 @@ export class ControladorPartida {
      *
      * @param {Array<object>} definiciones
      * @param {number} oleada
+     * @param {{esOleadaJefe?: boolean}} opciones
      * @returns {Array<object>}
      */
-    #escalarSpawns(definiciones, oleada = 1) {
+    #escalarSpawns(definiciones, oleada = 1, { esOleadaJefe = false } = {}) {
         if (this.#modo?.id === 'duelo') {
             return Array.isArray(definiciones) ? [...definiciones] : [];
         }
 
+        const objetivo = objetivoEnemigosOleada(oleada, this.#cantidadJugadores);
+
         return completarSpawns(definiciones, {
-            objetivo: objetivoEnemigosOleada(oleada, this.#cantidadJugadores),
+            // La oleada del jefe recorta escoltas: el jefe ya concentra la presión.
+            objetivo: esOleadaJefe ? Math.min(objetivo, ENEMIGOS_OLEADA_JEFE) : objetivo,
             puntosSpawn: this.#nivel.puntosSpawn,
             crearVariante: (lista) => this.#crearVarianteSpawn(lista)
         });
@@ -777,19 +594,25 @@ export class ControladorPartida {
 
         this.#tiempoAparicionEnemigo -= dt;
         while (this.#colaEnemigos.length > 0 && this.#tiempoAparicionEnemigo <= 0) {
-            const { definicion, factorDificultad } = this.#colaEnemigos.shift();
-            this.#crearEnemigo(definicion, { factorDificultad });
+            const { definicion, factorDificultad, arquetipo } = this.#colaEnemigos.shift();
+            this.#crearEnemigo(definicion, { factorDificultad, arquetipo });
             this.#tiempoAparicionEnemigo += INTERVALO_APARICION_ENEMIGO;
         }
     }
 
-    #crearEnemigo(definicion, { factorDificultad = 1 } = {}) {
+    #crearEnemigo(definicion, { factorDificultad = 1, arquetipo = 'estandar' } = {}) {
         const x = Number.isFinite(definicion?.x) ? definicion.x : ANCHO_MUNDO / 2;
         const y = Number.isFinite(definicion?.y) ? definicion.y : ALTO_MUNDO / 2;
         const angulo = Number.isFinite(definicion?.angulo) ? definicion.angulo : 0;
         const factor = Number.isFinite(factorDificultad) && factorDificultad > 0
             ? factorDificultad
             : 1;
+        const perfil = ARQUETIPOS_ENEMIGOS[arquetipo] ?? ARQUETIPOS_ENEMIGOS.estandar;
+        const factorVelocidad = Math.min(FACTOR_VELOCIDAD_MAXIMA, factor);
+        // El jefe ya viene balanceado de fábrica: no hereda el factor de oleada.
+        const factorCadencia = arquetipo === 'jefe'
+            ? 1
+            : Math.min(FACTOR_CADENCIA_MAXIMA, factor);
 
         const tanque = new Tanque({
             x,
@@ -798,28 +621,44 @@ export class ControladorPartida {
             anguloTorreta: angulo,
             radio: RADIO_ENEMIGO,
             limites: { ancho: ANCHO_MUNDO, alto: ALTO_MUNDO },
-            velocidadMaxima: 150 * factor,
-            giroCasco: 140,
-            vidaMaxima: VIDA_ENEMIGO,
+            velocidadMaxima: 150 * perfil.velocidad * factorVelocidad,
+            giroCasco: perfil.giroCasco,
+            vidaMaxima: perfil.vida,
+            blindaje: perfil.blindaje,
             id: 'enemigo',
             arma: new Arma({
                 municionMaxima: 100,
-                cadencia: 1.8 / factor,
-                danio: 10,
-                velocidadBala: 380
+                cadencia: perfil.cadencia / factorCadencia,
+                danio: perfil.danio,
+                velocidadBala: perfil.velocidadBala
             })
         });
 
-        const ia = new EnemigoIA({ tanque, origenPatrulla: { x, y } });
+        const ia = new EnemigoIA({
+            tanque,
+            origenPatrulla: { x, y },
+            ...perfil.ia
+        });
         const casoDisparo = new Disparar({ tanque });
 
+        const esJefe = arquetipo === 'jefe';
         const contenedor = this.#escena.add.container(x, y).setDepth(9);
-        const cuerpo = this.#escena.add.image(0, 0, 'enemigoCuerpo');
+        const cuerpo = this.#escena.add.image(
+            0,
+            0,
+            esJefe ? 'enemigoCuerpoJefe' : 'enemigoCuerpo'
+        );
         const canon = this.#escena.add
-            .image(0, 0, 'enemigoCanon')
+            .image(0, 0, esJefe ? 'enemigoCanonJefe' : 'enemigoCanon')
             .setOrigin(0.5, 1);
+
+        if (perfil.tinte !== null) {
+            cuerpo.setTint(perfil.tinte);
+            canon.setTint(perfil.tinte);
+        }
+
         contenedor.add([cuerpo, canon]);
-        contenedor.setScale(2);
+        contenedor.setScale(perfil.escala);
 
         const barra = this.#escena.add.graphics().setDepth(13);
 
@@ -827,6 +666,8 @@ export class ControladorPartida {
             ia,
             tanque,
             disparar: casoDisparo,
+            arquetipo,
+            perfil,
             contenedor,
             cuerpo,
             canon,
@@ -853,6 +694,7 @@ export class ControladorPartida {
         this.#intentoDisparoSinMunicionAnterior = false;
         this.#recargaHudActiva = false;
         this.#recargarPendiente = false;
+        this.#disparoPuntero = false;
         return true;
     }
 
@@ -873,6 +715,7 @@ export class ControladorPartida {
         this.#intentoDisparoSinMunicionAnterior = false;
         this.#recargaHudActiva = false;
         this.#recargarPendiente = false;
+        this.#disparoPuntero = false;
     }
 
     /**
@@ -975,8 +818,6 @@ export class ControladorPartida {
         if (this.#rolRed === 'host') {
             this.#actualizarAnfitrion(dt);
         }
-
-        this.#actualizarTutorial(dt);
     }
 
     #fusionarEntradasJugador2() {
@@ -1172,6 +1013,20 @@ export class ControladorPartida {
         return this.#tanque.arma.iniciarRecargaManual();
     }
 
+    /**
+     * Mantiene el disparo mientras el botón del mouse está presionado.
+     * La escena lo llama solo para punteros de mouse: en táctil manda el
+     * joystick derecho.
+     */
+    presionarDisparoPuntero() {
+        this.#disparoPuntero = true;
+    }
+
+    /** Suelta el disparo del puntero. */
+    soltarDisparoPuntero() {
+        this.#disparoPuntero = false;
+    }
+
     #fusionarEntradas() {
         const teclado = this.#entradaTeclado
             ? this.#entradaTeclado.obtenerEstado()
@@ -1191,7 +1046,7 @@ export class ControladorPartida {
             atras: teclado.atras || tactil.atras,
             girarIzquierda: teclado.girarIzquierda || tactil.girarIzquierda,
             girarDerecha: teclado.girarDerecha || tactil.girarDerecha,
-            disparar: teclado.disparar || tactil.disparar || Boolean(apuntado?.disparar),
+            disparar: teclado.disparar || tactil.disparar || Boolean(apuntado?.disparar) || this.#disparoPuntero,
             recargar: teclado.recargar || tactil.recargar
         };
 
@@ -1258,8 +1113,12 @@ export class ControladorPartida {
                 continue;
             }
 
-            const bala = item.disparar.ejecutar(entrada);
-            if (bala) {
+            const balas = item.disparar.ejecutarRafaga(entrada, {
+                cantidad: item.perfil?.disparos ?? 1,
+                dispersion: item.perfil?.dispersion ?? 0
+            });
+
+            for (const bala of balas) {
                 this.#crearBala(bala, 'balaEnemigo');
                 this.#audio?.disparoEnemigo(bala.x, bala.y);
             }
@@ -1335,12 +1194,15 @@ export class ControladorPartida {
             item.canon.setAngle(tanque.anguloTorreta);
 
             const porcentaje = tanque.porcentajeVida;
+            const anchoBarra = item.perfil?.anchoBarra ?? 40;
+            const yBarra = item.arquetipo === 'jefe' ? -46 : -36;
+
             item.barra.setPosition(tanque.x, tanque.y);
             item.barra.clear();
             item.barra.fillStyle(0x0b1220, 0.8);
-            item.barra.fillRect(-20, -36, 40, 5);
+            item.barra.fillRect(-anchoBarra / 2, yBarra, anchoBarra, 5);
             item.barra.fillStyle(porcentaje > 0.35 ? 0x5ad46a : 0xff6b4a, 1);
-            item.barra.fillRect(-20, -36, 40 * porcentaje, 5);
+            item.barra.fillRect(-anchoBarra / 2, yBarra, anchoBarra * porcentaje, 5);
         }
     }
 
@@ -2037,6 +1899,7 @@ export class ControladorPartida {
         const enemigos = this.#enemigos
             .filter((item) => !item.tanque.estaDestruido)
             .map((item) => ({
+                tipo: item.arquetipo,
                 x: redondear(item.tanque.x),
                 y: redondear(item.tanque.y),
                 casco: redondear(item.tanque.anguloCasco),
@@ -2123,15 +1986,18 @@ export class ControladorPartida {
             contenedor?.setVisible(Boolean(datos.visible));
         });
 
-        while (this.#enemigos.length < estado.enemigos.length) {
-            this.#crearEnemigo({ x: 0, y: 0 });
-        }
         while (this.#enemigos.length > estado.enemigos.length) {
             const item = this.#enemigos.pop();
             item.contenedor.destroy();
             item.barra.destroy();
         }
         estado.enemigos.forEach((datos, indice) => {
+            if (!this.#enemigos[indice]) {
+                this.#crearEnemigo(
+                    { x: datos.x, y: datos.y },
+                    { arquetipo: datos.tipo }
+                );
+            }
             const item = this.#enemigos[indice];
             item.tanque.sincronizar(datos);
             item.contenedor.setVisible(true);
@@ -2398,10 +2264,6 @@ export class ControladorPartida {
     destruir() {
         this.#recargaHudActiva = false;
         this.#recargarPendiente = false;
-        if (this.#bannerTutorialHTML && this.#bannerTutorialHTML.parentNode) {
-            this.#bannerTutorialHTML.parentNode.removeChild(this.#bannerTutorialHTML);
-            this.#bannerTutorialHTML = null;
-        }
         if (this.#entradaTeclado) {
             this.#entradaTeclado.destruir();
         }

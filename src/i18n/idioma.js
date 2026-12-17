@@ -3,7 +3,6 @@ import { TEXTOS } from './textos.js';
 export const IDIOMAS = Object.freeze(['en', 'es']);
 export const IDIOMA_POR_DEFECTO = 'en';
 export const CLAVE_ALMACENAMIENTO = 'battleTank.idioma';
-export const CLAVE_TUTORIAL = 'battleTank.tutorial';
 
 /** @param {unknown} valor @returns {boolean} */
 export function esIdiomaValido(valor) {
@@ -99,32 +98,6 @@ function guardarIdioma(almacenamiento, idioma) {
         almacenamiento.setItem(CLAVE_ALMACENAMIENTO, idioma);
     } catch {
         // El idioma sigue activo en memoria aunque el navegador bloquee storage.
-    }
-}
-
-export function leerTutorialGuardado(almacenamiento) {
-    if (!almacenamiento || typeof almacenamiento.getItem !== 'function') {
-        return null;
-    }
-    try {
-        const guardado = almacenamiento.getItem(CLAVE_TUTORIAL);
-        if (!guardado) {
-            return null;
-        }
-        return JSON.parse(guardado);
-    } catch {
-        return null;
-    }
-}
-
-export function guardarTutorial(almacenamiento, completado) {
-    if (!almacenamiento || typeof almacenamiento.setItem !== 'function') {
-        return;
-    }
-    try {
-        almacenamiento.setItem(CLAVE_TUTORIAL, JSON.stringify({ completado, ultimoPaso: 3 }));
-    } catch {
-        // El tutorial sigue activo en memoria aunque el navegador bloquee storage.
     }
 }
 

@@ -4,13 +4,27 @@
  * Mensajes JSON sobre un canal de datos WebRTC:
  *  - hola:    host → invitado al conectar (nivel y versión).
  *  - entrada: invitado → host con el estado de sus controles.
- *  - estado:  host → invitado con el snapshot del mundo (20 Hz).
+ *  - estado:  host → invitado con el snapshot del mundo (30 Hz).
  *  - ping/pong: medición de ida y vuelta.
  *
  * Este módulo no depende del DOM: solo serializa y valida.
  */
 
 export const VERSION_PROTOCOLO = 1;
+
+/**
+ * Topes de los arreglos del snapshot.
+ *
+ * El invitado crea una entidad local por cada elemento recibido, así que un
+ * mensaje enorme podría agotar la memoria: lo que exceda el tope se rechaza.
+ */
+export const LIMITES_SNAPSHOT = Object.freeze({
+    jugadores: 4,
+    enemigos: 64,
+    balas: 512,
+    powerUps: 32,
+    murosActivos: 2048
+});
 
 export const TIPOS_MENSAJE = Object.freeze({
     HOLA: 'hola',
@@ -125,8 +139,29 @@ export function esSnapshotValido(datos) {
         return false;
     }
 
+    if (
+        datos.jugadores.length > LIMITES_SNAPSHOT.jugadores ||
+        datos.enemigos.length > LIMITES_SNAPSHOT.enemigos ||
+        datos.balas.length > LIMITES_SNAPSHOT.balas ||
+        datos.powerUps.length > LIMITES_SNAPSHOT.powerUps
+    ) {
+        return false;
+    }
+
+    const enemigosValidos = datos.enemigos.every((enemigo) =>
+        Boolean(enemigo) &&
+        typeof enemigo === 'object' &&
+        Number.isFinite(enemigo.x) &&
+        Number.isFinite(enemigo.y) &&
+        (enemigo.tipo === undefined || typeof enemigo.tipo === 'string')
+    );
+    if (!enemigosValidos) {
+        return false;
+    }
+
     if (datos.murosActivos !== undefined) {
         const murosValidos = Array.isArray(datos.murosActivos) &&
+            datos.murosActivos.length <= LIMITES_SNAPSHOT.murosActivos &&
             datos.murosActivos.every((indice) => Number.isInteger(indice) && indice >= 0);
         if (!murosValidos) {
             return false;

@@ -1,6 +1,9 @@
 import { anguloHacia, diferenciaAngular, normalizarAngulo } from '../valor/angulos.js';
 import { Arma } from '../valor/arma.js';
 
+/** Segundos que dura la marca de impacto reciente usada por la IA. */
+export const DURACION_IMPACTO_RECIENTE = 1;
+
 /**
  * Entidad de dominio: Tanque.
  *
@@ -34,6 +37,7 @@ export class Tanque {
     #blindaje;
     #escudoRestante;
     #impulsoVelocidad;
+    #tiempoImpacto;
 
     constructor({
         x = 0,
@@ -69,6 +73,7 @@ export class Tanque {
         this.#blindaje = Number.isFinite(blindaje) && blindaje > 0 ? blindaje : 0;
         this.#escudoRestante = 0;
         this.#impulsoVelocidad = null;
+        this.#tiempoImpacto = 0;
 
         this.#aceleracion = numeroPositivo(aceleracion, 260);
         this.#aceleracionReversa = numeroPositivo(aceleracionReversa, 180);
@@ -100,6 +105,8 @@ export class Tanque {
     get segundosImpulsoVelocidad() {
         return this.#impulsoVelocidad ? this.#impulsoVelocidad.restante : 0;
     }
+    /** true durante un instante después de recibir daño efectivo. */
+    get impactoReciente() { return this.#tiempoImpacto > 0; }
 
     /**
      * Activa un escudo temporal que anula el daño.
@@ -172,6 +179,7 @@ export class Tanque {
         this.#velocidad = 0;
         this.#escudoRestante = 0;
         this.#impulsoVelocidad = null;
+        this.#tiempoImpacto = 0;
     }
 
     /**
@@ -190,6 +198,8 @@ export class Tanque {
         // El blindaje reduce el daño, pero nunca lo anula por completo.
         const efectivo = Math.max(1, cantidad - this.#blindaje);
         this.#vidaActual = Math.max(0, this.#vidaActual - efectivo);
+        // La IA usa esta marca para desviarse un instante tras recibir fuego.
+        this.#tiempoImpacto = DURACION_IMPACTO_RECIENTE;
 
         if (this.#vidaActual === 0) {
             this.#velocidad = 0;
@@ -359,6 +369,9 @@ export class Tanque {
             if (this.#impulsoVelocidad.restante <= 0) {
                 this.#impulsoVelocidad = null;
             }
+        }
+        if (this.#tiempoImpacto > 0) {
+            this.#tiempoImpacto = Math.max(0, this.#tiempoImpacto - paso);
         }
     }
 
