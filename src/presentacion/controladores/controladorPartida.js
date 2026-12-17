@@ -124,6 +124,8 @@ export class ControladorPartida {
     #intentoDisparoSinMunicionAnterior;
     #recargaHudActiva;
     #recargarPendiente;
+    #bannerTutorialHTML = null;
+
 
     constructor(escena, nivel = null, audio = null, modo = 'supervivencia') {
         this.#escena = escena;
