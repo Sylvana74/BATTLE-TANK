@@ -3,27 +3,28 @@ import {
     decodificarDescripcion
 } from './senalizacion.js';
 import { parsearMensaje, serializarMensaje } from './protocoloRed.js';
+import { accionesActivas } from './sesionRed.js';
+import {
+    TIEMPO_MAXIMO_ICE_MS,
+    obtenerServidoresIce
+} from './configuracionIce.js';
+import {
+    ESPERA_RECUPERACION_MS,
+    decisionDesconexion
+} from './estadoConexion.js';
 
 const NOMBRE_CANAL = 'battle-tank';
-const ESPERA_ICE_MS = 3000;
-
-/**
- * Servidores ICE.
- *
- * Con STUN alcanza para la mayoría de los NAT domésticos. Las redes simétricas
- * (algunas corporativas o móviles) necesitan un TURN de relay: hoy no hay uno
- * configurado, por eso la conexión puede fallar entre esas redes.
- */
-const SERVIDORES_ICE = Object.freeze([
-    Object.freeze({ urls: 'stun:stun.l.google.com:19302' })
-]);
 
 /**
  * Canal de datos WebRTC entre dos jugadores.
  *
  * La señalización es manual (oferta/respuesta como texto copiable), así que
- * funciona en una red local sin depender de servidores externos. Para LAN no
- * hace falta STUN: alcanzan los candidatos de host.
+ * funciona sin depender de servidores externos. Como el intercambio es único,
+ * no hay trickle ICE: el código se genera cuando el gathering terminó (o al
+ * agotarse el tiempo máximo) para que el SDP viaje completo.
+ *
+ * STUN viene configurado por defecto; para NAT simétricas hay que inyectar un
+ * TURN en `BATTLE_TANK_ICE_SERVERS` (ver `configuracionIce.js`).
  */
 export class CanalP2P {
     #conexion;
@@ -31,16 +32,22 @@ export class CanalP2P {
     #acciones;
     #rol;
     #cerrado;
+    #temporizadorDesconexion;
+    #fabricaConexion;
 
     /**
      * @param {{alConectar?: Function, alDesconectar?: Function, alRecibir?: Function}} acciones
+     * @param {{crearConexion?: (() => object)|null}} opciones
+     *   `crearConexion` permite inyectar una conexión falsa en las pruebas.
      */
-    constructor(acciones = {}) {
+    constructor(acciones = {}, { crearConexion = null } = {}) {
         this.#conexion = null;
         this.#canal = null;
         this.#acciones = acciones && typeof acciones === 'object' ? acciones : {};
         this.#rol = null;
         this.#cerrado = false;
+        this.#temporizadorDesconexion = null;
+        this.#fabricaConexion = typeof crearConexion === 'function' ? crearConexion : null;
     }
 
     get conectado() {
@@ -142,6 +149,7 @@ export class CanalP2P {
     /** Cierra la conexión sin avisar como desconexión. */
     cerrar() {
         this.#cerrado = true;
+        this.#cancelarEsperaDesconexion();
 
         try {
             this.#canal?.close();
@@ -160,17 +168,57 @@ export class CanalP2P {
     }
 
     #crearConexion() {
-        this.#conexion = new RTCPeerConnection({
-            iceServers: SERVIDORES_ICE,
-            iceCandidatePoolSize: 0
-        });
+        this.#conexion = this.#fabricaConexion
+            ? this.#fabricaConexion()
+            : new RTCPeerConnection({
+                iceServers: obtenerServidoresIce(),
+                iceCandidatePoolSize: 0
+            });
 
         this.#conexion.addEventListener('connectionstatechange', () => {
-            const estado = this.#conexion?.connectionState;
-            if (estado === 'failed' || estado === 'disconnected' || estado === 'closed') {
+            this.#evaluarEstadoConexion();
+        });
+    }
+
+    /**
+     * Decide si el cambio de estado implica cerrar la sesión.
+     *
+     * `disconnected` suele recuperarse solo, así que se le da una ventana de
+     * gracia. Si vuelve a `connected` se cancela; si sigue caído al vencer el
+     * plazo (o el estado es `failed`/`closed`), se avisa la desconexión.
+     */
+    #evaluarEstadoConexion() {
+        const estado = this.#conexion?.connectionState;
+        const decision = decisionDesconexion(estado, false);
+
+        if (decision === 'nada') {
+            this.#cancelarEsperaDesconexion();
+            return;
+        }
+
+        if (decision === 'avisar') {
+            this.#cancelarEsperaDesconexion();
+            this.#avisarDesconexion();
+            return;
+        }
+
+        if (this.#temporizadorDesconexion) {
+            return;
+        }
+
+        this.#temporizadorDesconexion = setTimeout(() => {
+            this.#temporizadorDesconexion = null;
+            if (decisionDesconexion(this.#conexion?.connectionState, true) === 'avisar') {
                 this.#avisarDesconexion();
             }
-        });
+        }, ESPERA_RECUPERACION_MS);
+    }
+
+    #cancelarEsperaDesconexion() {
+        if (this.#temporizadorDesconexion) {
+            clearTimeout(this.#temporizadorDesconexion);
+            this.#temporizadorDesconexion = null;
+        }
     }
 
     #configurarCanal() {
@@ -179,7 +227,7 @@ export class CanalP2P {
         }
 
         this.#canal.addEventListener('open', () => {
-            this.#acciones.alConectar?.();
+            accionesActivas(this.#acciones)?.alConectar?.();
         });
 
         this.#canal.addEventListener('close', () => {
@@ -189,7 +237,7 @@ export class CanalP2P {
         this.#canal.addEventListener('message', (evento) => {
             const mensaje = parsearMensaje(evento.data);
             if (mensaje) {
-                this.#acciones.alRecibir?.(mensaje);
+                accionesActivas(this.#acciones)?.alRecibir?.(mensaje);
             }
         });
     }
@@ -200,7 +248,7 @@ export class CanalP2P {
         }
 
         this.#cerrado = true;
-        this.#acciones.alDesconectar?.();
+        accionesActivas(this.#acciones)?.alDesconectar?.();
     }
 
     #esperarIce() {
@@ -220,8 +268,13 @@ export class CanalP2P {
 
             const temporizador = setTimeout(() => {
                 this.#conexion?.removeEventListener('icegatheringstatechange', alCambiar);
+                // Sin trickle no hay forma de mandar los candidatos que lleguen
+                // después: avisamos para que se pueda regenerar el código.
+                console.warn(
+                    'ICE no terminó de reunir candidatos a tiempo; la conexión puede fallar. Regenerá el código e intentá de nuevo.'
+                );
                 resolver();
-            }, ESPERA_ICE_MS);
+            }, TIEMPO_MAXIMO_ICE_MS);
 
             this.#conexion.addEventListener('icegatheringstatechange', alCambiar);
         });

@@ -1,6 +1,6 @@
 import { CanalP2P } from './canalP2P.js';
 import { obtenerSesion } from './sesionRed.js';
-import { TIPOS_MENSAJE, crearMensaje } from './protocoloRed.js';
+import { TIPOS_MENSAJE, crearMensaje, esVersionCompatible } from './protocoloRed.js';
 import { tipoDeCodigo } from './senalizacion.js';
 import { traducir } from '../../i18n/idioma.js';
 
@@ -342,6 +342,10 @@ export class SalaSesion {
                 this.#canal?.enviar(crearMensaje(TIPOS_MENSAJE.PONG, { t: mensaje.t }));
                 break;
             case TIPOS_MENSAJE.HOLA:
+                if (!esVersionCompatible(mensaje)) {
+                    this.#fallar('sala.mensajes.versionIncompatible');
+                    return;
+                }
                 if (typeof mensaje.nivel === 'string') {
                     this.#nivelId = mensaje.nivel;
                     obtenerSesion().nivelId = mensaje.nivel;

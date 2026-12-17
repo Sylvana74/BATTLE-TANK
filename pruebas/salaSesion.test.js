@@ -125,6 +125,22 @@ test('unirse rechaza códigos que no son ofertas', async () => {
     assert.match(sala.vista.mensaje, /oferta válida/);
 });
 
+test('un hola con versión incompatible no arranca la partida', async () => {
+    const { sala, canales, partidas } = crearSalaDePrueba();
+
+    await sala.unirse(OFERTA);
+    canales[0].acciones.alConectar();
+    canales[0].acciones.alRecibir({
+        tipo: TIPOS_MENSAJE.HOLA,
+        version: VERSION_PROTOCOLO + 1,
+        nivel: 'bosque-claro'
+    });
+
+    assert.deepEqual(partidas, []);
+    assert.equal(sala.estado, ESTADOS_SALA.ERROR);
+    assert.match(sala.vista.mensaje, /versión/i);
+});
+
 test('conectar exige una oferta host previa y una respuesta válida', async () => {
     const { sala } = crearSalaDePrueba();
 

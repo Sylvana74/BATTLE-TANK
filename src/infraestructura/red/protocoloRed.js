@@ -10,7 +10,28 @@
  * Este módulo no depende del DOM: solo serializa y valida.
  */
 
+import { normalizarAngulo } from '../../dominio/valor/angulos.js';
+
 export const VERSION_PROTOCOLO = 1;
+
+/**
+ * Indica si un mensaje pertenece a esta versión del protocolo.
+ *
+ * Los mensajes sin `version` se aceptan por compatibilidad con clientes
+ * viejos; solo se rechaza una versión explícita distinta.
+ * @param {object} mensaje
+ * @param {number} version
+ * @returns {boolean}
+ */
+export function esVersionCompatible(mensaje, version = VERSION_PROTOCOLO) {
+    if (!mensaje || typeof mensaje !== 'object') {
+        return false;
+    }
+    if (mensaje.version === undefined) {
+        return true;
+    }
+    return mensaje.version === version;
+}
 
 /**
  * Topes de los arreglos del snapshot.
@@ -34,7 +55,13 @@ export const TIPOS_MENSAJE = Object.freeze({
     PONG: 'pong'
 });
 
-/** Estado de entrada vacío. */
+/**
+ * Estado de entrada vacío.
+ *
+ * Los booleanos son las acciones digitales; `direccion`/`intensidad` llevan el
+ * joystick de movimiento y `apuntado` el ángulo de torreta que el invitado
+ * quiere imponer en el anfitrión. `null` significa "sin intención".
+ */
 export function entradaVacia() {
     return {
         adelante: false,
@@ -42,14 +69,28 @@ export function entradaVacia() {
         girarIzquierda: false,
         girarDerecha: false,
         disparar: false,
-        recargar: false
+        recargar: false,
+        direccion: null,
+        intensidad: 0,
+        apuntado: null
     };
 }
 
+/** Acciones digitales que viajan como booleanos. */
+const ACCIONES_DIGITALES = Object.freeze([
+    'adelante',
+    'atras',
+    'girarIzquierda',
+    'girarDerecha',
+    'disparar',
+    'recargar'
+]);
+
 /**
- * Normaliza una entrada recibida: solo booleanos conocidos.
+ * Normaliza una entrada recibida: booleanos conocidos, dirección e intensidad
+ * del joystick y ángulo de apuntado saneados.
  * @param {object} datos
- * @returns {{adelante: boolean, atras: boolean, girarIzquierda: boolean, girarDerecha: boolean, disparar: boolean, recargar: boolean}}
+ * @returns {{adelante: boolean, atras: boolean, girarIzquierda: boolean, girarDerecha: boolean, disparar: boolean, recargar: boolean, direccion: number|null, intensidad: number, apuntado: number|null}}
  */
 export function normalizarEntrada(datos) {
     const entrada = entradaVacia();
@@ -57,8 +98,18 @@ export function normalizarEntrada(datos) {
         return entrada;
     }
 
-    for (const clave of Object.keys(entrada)) {
+    for (const clave of ACCIONES_DIGITALES) {
         entrada[clave] = Boolean(datos[clave]);
+    }
+
+    if (Number.isFinite(datos.direccion)) {
+        entrada.direccion = normalizarAngulo(datos.direccion);
+    }
+    if (Number.isFinite(datos.intensidad)) {
+        entrada.intensidad = Math.min(1, Math.max(0, datos.intensidad));
+    }
+    if (Number.isFinite(datos.apuntado)) {
+        entrada.apuntado = normalizarAngulo(datos.apuntado);
     }
 
     return entrada;

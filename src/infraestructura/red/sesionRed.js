@@ -25,6 +25,20 @@ export function registrarAcciones(acciones) {
 }
 
 /**
+ * Acciones que deben recibir los eventos del canal en este momento.
+ *
+ * La partida registra sus manejadores al iniciar y los libera al salir; la sala
+ * aporta los suyos como base mientras tanto. Así el canal no queda atado a los
+ * callbacks de la sala cuando empieza el juego.
+ *
+ * @param {object|null} base acciones de la sala
+ * @returns {object|null}
+ */
+export function accionesActivas(base = null) {
+    return sesion.acciones ?? base;
+}
+
+/**
  * Libera los manejadores solo si siguen siendo los de esa escena.
  * @param {object} acciones
  */

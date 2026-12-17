@@ -143,7 +143,7 @@ test('el HUD de escritorio conserva el formato multilínea original', () => {
 
     assert.equal(textoVida, '85/100');
     assert.deepEqual(textoHud.split('\n'), [
-        'Fase 7 · Claro del bosque',
+        'Claro del bosque',
         'Munición 12/40 · Oleada 2/5',
         'Enemigos 4 · Puntos 230',
         '⚡ 3s · ⛨ 2s',
@@ -169,7 +169,7 @@ test('el HUD de escritorio conserva el formato multilínea original', () => {
         mapa: 'Forest Clearing'
     });
     assert.equal(en.textoVida, '85/100');
-    assert.equal(en.textoHud.split('\n')[0], 'Phase 7 · Forest Clearing');
+    assert.equal(en.textoHud.split('\n')[0], 'Forest Clearing');
     assert.equal(en.textoHud.split('\n')[1], 'Ammo 12/40 · Wave 2/5');
     assert.equal(en.textoHud.split('\n')[2], 'Enemies 4 · Score 230');
 });
@@ -187,7 +187,7 @@ test('el HUD de escritorio de duelo mantiene munición, marcador, bonificaciones
 
     assert.equal(textoVida, '70/100');
     assert.deepEqual(textoHud.split('\n'), [
-        'Fase 7 · Dunas abiertas · Duelo',
+        'Duelo · Dunas abiertas',
         'Munición 3/10',
         'Vos: 2/5 kills · 3 vidas · Nv 1',
         'IA: 1/5 kills · 2 vidas · Nv 2',

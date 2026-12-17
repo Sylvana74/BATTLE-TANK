@@ -1,9 +1,11 @@
 import { ReglasModo } from './reglasModo.js';
 import { GestorPowerUps } from '../servicios/gestorPowerUps.js';
 
-const VIDAS_INICIALES = 3;
-const VIDAS_MAXIMAS = 5;
 const KILLS_PARA_GANAR = 5;
+const VIDAS_MAXIMAS = 5;
+// Una vida por cada kill posible: "llegar a 5 kills" y "dejar al rival sin
+// vidas" son la misma condición y no pueden contradecirse.
+const VIDAS_INICIALES = KILLS_PARA_GANAR;
 const DEMORA_RESPAWN = 2;
 const INTERVALO_POWER_UP = 8;
 const PUNTOS_ENEMIGO = 100;
@@ -14,9 +16,10 @@ const UMBRAL_NIVEL_3 = 4;
 /**
  * Modo Duelo 1v1 contra la IA.
  *
- * Ambos tanques tienen vidas y respawn. Gana el primero en llegar a 5 kills o
- * el que deje al rival sin vidas. Los kills suben de nivel al tanque y los
- * power-ups del mapa reponen vidas o dan bonificaciones temporales.
+ * Ambos tanques tienen vidas y respawn. Gana el primero en llegar a 5 kills;
+ * como cada jugador arranca con 5 vidas, dejar al rival sin vidas es la misma
+ * condición. Los kills suben de nivel al tanque y los power-ups del mapa
+ * reponen vidas o dan bonificaciones temporales.
  */
 export class ReglasDuelo extends ReglasModo {
     #vidasIniciales;
@@ -111,14 +114,9 @@ export class ReglasDuelo extends ReglasModo {
         contexto?.sumarPuntos?.(PUNTOS_ENEMIGO);
         this.#killsJugador += 1;
         this.#subirNivelJugador(contexto);
-
-        if (this.#killsJugador >= this.#killsParaGanar) {
-            this.#estado = 'victoria';
-            return { tipo: 'victoria' };
-        }
-
         this.#vidasEnemigo = Math.max(0, this.#vidasEnemigo - 1);
-        if (this.#vidasEnemigo === 0) {
+
+        if (this.#killsJugador >= this.#killsParaGanar || this.#vidasEnemigo === 0) {
             this.#estado = 'victoria';
             return { tipo: 'victoria' };
         }
@@ -134,14 +132,9 @@ export class ReglasDuelo extends ReglasModo {
 
         this.#killsEnemigo += 1;
         this.#subirNivelEnemigo(contexto);
-
-        if (this.#killsEnemigo >= this.#killsParaGanar) {
-            this.#estado = 'derrota';
-            return { tipo: 'derrota' };
-        }
-
         this.#vidasJugador = Math.max(0, this.#vidasJugador - 1);
-        if (this.#vidasJugador === 0) {
+
+        if (this.#killsEnemigo >= this.#killsParaGanar || this.#vidasJugador === 0) {
             this.#estado = 'derrota';
             return { tipo: 'derrota' };
         }

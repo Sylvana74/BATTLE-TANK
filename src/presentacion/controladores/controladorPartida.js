@@ -43,11 +43,19 @@ import {
     TIPOS_MENSAJE,
     crearMensaje,
     esSnapshotValido,
+    esVersionCompatible,
     redondear
 } from '../../infraestructura/red/protocoloRed.js';
+import {
+    snapshotJugador,
+    snapshotEnemigo
+} from '../../infraestructura/red/snapshotPartida.js';
+import { ordenarJugadoresRemotos } from '../../infraestructura/red/mapeoJugadores.js';
 import { ANCHO_MUNDO, ALTO_MUNDO } from '../../configuracionJuego.js';
+import { calcularCorreccion } from '../../dominio/servicios/reconciliacionRed.js';
 import { TIPOS_MURO, POWER_UPS_VISUALES } from '../datos/escenario.js';
 import { crearDetectorAvisoOleada } from '../vistas/avisoOleada.js';
+import { usarCamaraCompartida, ZOOM_CAMARA_COMPARTIDA } from '../vistas/camaraPartida.js';
 
 const RADIO_TANQUE = 38;
 const RADIO_ENEMIGO = 38;
@@ -85,6 +93,7 @@ export class ControladorPartida {
     #joystickMovimiento;
     #joystickApuntado;
     #anguloApuntado;
+    #anguloPuntero;
     #contenedor;
     #cuerpo;
     #canon;
@@ -174,6 +183,7 @@ export class ControladorPartida {
         this.#joystickMovimiento = null;
         this.#joystickApuntado = null;
         this.#anguloApuntado = null;
+        this.#anguloPuntero = null;
         this.#contenedor = null;
         this.#cuerpo = null;
         this.#canon = null;
@@ -448,15 +458,19 @@ export class ControladorPartida {
         camara.setBounds(0, 0, ANCHO_MUNDO, ALTO_MUNDO);
         camara.setRoundPixels(true);
 
-        if (this.#jugador2) {
+        if (usarCamaraCompartida({
+            hayJugador2: Boolean(this.#jugador2),
+            rolRed: this.#rolRed
+        })) {
             // Pantalla compartida: la cámara sigue el punto medio y se aleja
             // para que ambos tanques entren en cuadro.
             this.#puntoCamara = this.#escena.add.container(this.#tanque.x, this.#tanque.y);
-            camara.setZoom(0.8);
+            camara.setZoom(ZOOM_CAMARA_COMPARTIDA);
             camara.startFollow(this.#puntoCamara, true, 0.12, 0.12);
             return;
         }
 
+        // Online: cada cliente sigue su propio tanque.
         camara.startFollow(this.#contenedor, true, 0.12, 0.12);
     }
 
@@ -769,6 +783,10 @@ export class ControladorPartida {
 
         this.#avisoSinMunicionPendiente = false;
 
+        // El apuntado local se calcula siempre: el invitado lo necesita para
+        // mandar su intención de torreta al anfitrión.
+        this.#aplicarApuntadoJoystick(dt);
+
         if (this.#rolRed === 'invitado') {
             this.#actualizarInvitado(dt);
             return;
@@ -780,7 +798,6 @@ export class ControladorPartida {
         // Recalculamos el mundo cada frame: si la cámara se desplaza, la torreta
         // sigue apuntando a la misma posición de pantalla del mouse/dedo.
         this.#aplicarApuntado();
-        this.#aplicarApuntadoJoystick(dt);
 
         const entradas = this.#fusionarEntradas();
         this.#registrarIntentoDisparoSinMunicion(entradas);
@@ -791,8 +808,8 @@ export class ControladorPartida {
 
         let entradas2 = null;
         if (this.#jugador2) {
-            this.#apuntarJugador2();
             entradas2 = this.#fusionarEntradasJugador2();
+            this.#apuntarJugador2(entradas2);
             if (entradas2.recargar) {
                 this.#jugador2.tanque.arma.iniciarRecargaManual();
             }
@@ -827,11 +844,24 @@ export class ControladorPartida {
     }
 
     /**
-     * La torreta del jugador 2 no tiene mouse: apunta al enemigo más cercano
-     * y, si no hay, acompaña la dirección del casco.
+     * La torreta del jugador 2 apunta adonde lo pide su entrada (invitado con
+     * joystick o mouse). Si no hay intención, auto-apunta al enemigo más
+     * cercano o acompaña la dirección del casco (teclado).
+     * @param {{apuntado?: number|null}|null} entradas
      */
-    #apuntarJugador2() {
+    #apuntarJugador2(entradas = null) {
         const tanque = this.#jugador2.tanque;
+        const apuntado = entradas?.apuntado;
+
+        if (Number.isFinite(apuntado)) {
+            const radianes = (apuntado * Math.PI) / 180;
+            tanque.apuntarA(
+                tanque.x + Math.sin(radianes) * 100,
+                tanque.y - Math.cos(radianes) * 100
+            );
+            return;
+        }
+
         const objetivo = this.#enemigoMasCercano(tanque.x, tanque.y);
 
         if (objetivo) {
@@ -886,13 +916,19 @@ export class ControladorPartida {
      * @param {number} yPantalla
      */
     apuntarA(xPantalla, yPantalla) {
-        // El invitado no manda sobre el tanque del host: su torreta es automática.
-        if (
-            !this.#tanque ||
-            this.#rolRed === 'invitado' ||
-            !Number.isFinite(xPantalla) ||
-            !Number.isFinite(yPantalla)
-        ) {
+        if (!this.#tanque || !Number.isFinite(xPantalla) || !Number.isFinite(yPantalla)) {
+            return;
+        }
+
+        const punto = this.#escena.cameras.main.getWorldPoint(xPantalla, yPantalla);
+        const angulo = anguloHacia(this.#tanque.x, this.#tanque.y, punto.x, punto.y);
+        if (angulo !== null) {
+            this.#anguloPuntero = angulo;
+        }
+
+        // El invitado no manda sobre el tanque del host: solo registra su
+        // intención de apuntado para enviarla por la red.
+        if (this.#rolRed === 'invitado') {
             return;
         }
 
@@ -918,7 +954,7 @@ export class ControladorPartida {
      * dispara en esa dirección (Twin-Stick).
      */
     #aplicarApuntadoJoystick(dt) {
-        if (!this.#tanque || this.#rolRed === 'invitado') {
+        if (!this.#tanque) {
             this.#anguloApuntado = null;
             return;
         }
@@ -939,12 +975,17 @@ export class ControladorPartida {
                     vector.magnitud ?? 0,
                     dt
                 );
-                const radianes = (this.#anguloApuntado * Math.PI) / 180;
-                this.#posicionPuntero = null;
-                this.#tanque.apuntarA(
-                    this.#tanque.x + Math.sin(radianes) * 150,
-                    this.#tanque.y - Math.cos(radianes) * 150
-                );
+
+                // El invitado solo calcula su intención: la torreta real la
+                // mueve el anfitrión y vuelve en el snapshot.
+                if (this.#rolRed !== 'invitado') {
+                    const radianes = (this.#anguloApuntado * Math.PI) / 180;
+                    this.#posicionPuntero = null;
+                    this.#tanque.apuntarA(
+                        this.#tanque.x + Math.sin(radianes) * 150,
+                        this.#tanque.y - Math.cos(radianes) * 150
+                    );
+                }
             }
             return;
         }
@@ -1037,7 +1078,7 @@ export class ControladorPartida {
         const movimiento = this.#joystickMovimiento
             ? movimientoDesdeVector(this.#joystickMovimiento.obtenerVector())
             : null;
-        const apuntado = this.#joystickApuntado
+        const vectorApuntado = this.#joystickApuntado
             ? this.#joystickApuntado.obtenerVector()
             : null;
 
@@ -1046,13 +1087,22 @@ export class ControladorPartida {
             atras: teclado.atras || tactil.atras,
             girarIzquierda: teclado.girarIzquierda || tactil.girarIzquierda,
             girarDerecha: teclado.girarDerecha || tactil.girarDerecha,
-            disparar: teclado.disparar || tactil.disparar || Boolean(apuntado?.disparar) || this.#disparoPuntero,
+            disparar: teclado.disparar || tactil.disparar || Boolean(vectorApuntado?.disparar) || this.#disparoPuntero,
             recargar: teclado.recargar || tactil.recargar
         };
 
         if (movimiento?.activo) {
             entrada.direccion = movimiento.direccion;
             entrada.intensidad = movimiento.intensidad;
+        }
+
+        // Intención de torreta: joystick derecho si está activo; si no, el
+        // último apuntado con mouse/dedo. El invitado la manda al anfitrión.
+        const apuntado = Number.isFinite(this.#anguloApuntado)
+            ? this.#anguloApuntado
+            : (Number.isFinite(this.#anguloPuntero) ? this.#anguloPuntero : null);
+        if (apuntado !== null) {
+            entrada.apuntado = apuntado;
         }
 
         return entrada;
@@ -1182,6 +1232,10 @@ export class ControladorPartida {
     }
 
     #sincronizarEnemigos() {
+        // En el invitado suavizamos el salto entre snapshots; el anfitrión
+        // dibuja la posición exacta.
+        const alfa = this.#rolRed === 'invitado' ? 0.5 : 1;
+
         for (const item of this.#enemigos) {
             const { tanque } = item;
 
@@ -1189,7 +1243,8 @@ export class ControladorPartida {
                 continue;
             }
 
-            item.contenedor.setPosition(tanque.x, tanque.y);
+            item.contenedor.x += (tanque.x - item.contenedor.x) * alfa;
+            item.contenedor.y += (tanque.y - item.contenedor.y) * alfa;
             item.cuerpo.setAngle(tanque.anguloCasco);
             item.canon.setAngle(tanque.anguloTorreta);
 
@@ -1197,7 +1252,7 @@ export class ControladorPartida {
             const anchoBarra = item.perfil?.anchoBarra ?? 40;
             const yBarra = item.arquetipo === 'jefe' ? -46 : -36;
 
-            item.barra.setPosition(tanque.x, tanque.y);
+            item.barra.setPosition(item.contenedor.x, item.contenedor.y);
             item.barra.clear();
             item.barra.fillStyle(0x0b1220, 0.8);
             item.barra.fillRect(-anchoBarra / 2, yBarra, anchoBarra, 5);
@@ -1234,7 +1289,15 @@ export class ControladorPartida {
 
         if (this.#jugador2) {
             const { tanque, contenedor, cuerpo, canon } = this.#jugador2;
-            contenedor.setPosition(tanque.x, tanque.y);
+
+            if (this.#rolRed === 'invitado') {
+                // Suavizado del tanque remoto entre snapshots.
+                contenedor.x += (tanque.x - contenedor.x) * 0.4;
+                contenedor.y += (tanque.y - contenedor.y) * 0.4;
+            } else {
+                contenedor.setPosition(tanque.x, tanque.y);
+            }
+
             cuerpo.setAngle(tanque.anguloCasco);
             canon.setAngle(tanque.anguloTorreta);
         }
@@ -1800,6 +1863,11 @@ export class ControladorPartida {
             return;
         }
 
+        if (!esVersionCompatible(mensaje)) {
+            console.warn('Mensaje de red con una versión de protocolo incompatible; se ignora.');
+            return;
+        }
+
         switch (mensaje.tipo) {
             case TIPOS_MENSAJE.ENTRADA:
                 if (this.#rolRed === 'host') {
@@ -1836,6 +1904,7 @@ export class ControladorPartida {
     #actualizarInvitado(dt) {
         const entradas = this.#fusionarEntradas();
         this.#registrarIntentoDisparoSinMunicion(entradas);
+        this.#predecirJugadorLocal(dt, entradas);
 
         this.#tiempoEnvioEntrada += dt;
         if (this.#tiempoEnvioEntrada >= INTERVALO_ENTRADA) {
@@ -1854,6 +1923,38 @@ export class ControladorPartida {
         this.#actualizarPing(dt);
         this.#actualizarCamara2P();
         this.#sincronizarVista();
+    }
+
+    /**
+     * Predicción local del tanque del invitado.
+     *
+     * Se simula con la misma física que el anfitrión y la entrada local, para
+     * que el tanque responda sin esperar el RTT. La posición autorizada llega
+     * por snapshot y se corrige de forma suave.
+     * @param {number} dt
+     * @param {object} entradas
+     */
+    #predecirJugadorLocal(dt, entradas) {
+        const tanque = this.#tanque;
+        if (!tanque || tanque.estaDestruido) {
+            return;
+        }
+
+        if (Number.isFinite(entradas.apuntado)) {
+            const radianes = (entradas.apuntado * Math.PI) / 180;
+            tanque.apuntarA(
+                tanque.x + Math.sin(radianes) * 100,
+                tanque.y - Math.cos(radianes) * 100
+            );
+        } else {
+            // Sin intención de apuntado, replica el auto-apuntado del anfitrión.
+            const objetivo = this.#enemigoMasCercano(tanque.x, tanque.y);
+            if (objetivo) {
+                tanque.apuntarA(objetivo.x, objetivo.y);
+            }
+        }
+
+        tanque.actualizar(dt, entradas);
     }
 
     #actualizarAnfitrion(dt) {
@@ -1884,29 +1985,12 @@ export class ControladorPartida {
      * @returns {object}
      */
     #crearSnapshot() {
-        const jugadores = this.#candidatosJugadores().map((candidato) => ({
-            x: redondear(candidato.tanque.x),
-            y: redondear(candidato.tanque.y),
-            casco: redondear(candidato.tanque.anguloCasco),
-            torreta: redondear(candidato.tanque.anguloTorreta),
-            vida: redondear(candidato.tanque.vidaActual),
-            municion: candidato.tanque.arma.municionActual,
-            recargando: candidato.tanque.arma.recargando,
-            recargaManual: redondear(candidato.tanque.arma.segundosRecargaManual, 2),
-            visible: !candidato.tanque.estaDestruido
-        }));
+        const jugadores = this.#candidatosJugadores()
+            .map((candidato) => snapshotJugador(candidato.tanque));
 
         const enemigos = this.#enemigos
             .filter((item) => !item.tanque.estaDestruido)
-            .map((item) => ({
-                tipo: item.arquetipo,
-                x: redondear(item.tanque.x),
-                y: redondear(item.tanque.y),
-                casco: redondear(item.tanque.anguloCasco),
-                torreta: redondear(item.tanque.anguloTorreta),
-                vida: redondear(item.tanque.vidaActual),
-                max: redondear(item.tanque.vidaMaxima)
-            }));
+            .map((item) => snapshotEnemigo(item));
 
         const balas = this.#balas.map((item) => ({
             x: redondear(item.entidad.x),
@@ -1960,11 +2044,7 @@ export class ControladorPartida {
             return;
         }
 
-        const jugadores = this.#candidatosJugadores();
-        // El snapshot del anfitrión ordena [host, invitado]. En el invitado el
-        // tanque propio es el segundo, así que se invierte el mapeo para que
-        // la cámara y el HUD sigan al jugador correcto.
-        const orden = this.#rolRed === 'invitado' ? [jugadores[1], jugadores[0]] : jugadores;
+        const orden = ordenarJugadoresRemotos(this.#candidatosJugadores(), this.#rolRed);
 
         estado.jugadores.forEach((datos, indice) => {
             const candidato = orden[indice];
@@ -1972,7 +2052,15 @@ export class ControladorPartida {
                 return;
             }
 
-            candidato.tanque.sincronizar(datos);
+            const esLocalInvitado = this.#rolRed === 'invitado' &&
+                candidato.tanque === this.#tanque;
+
+            if (esLocalInvitado) {
+                this.#reconciliarJugadorLocal(datos);
+            } else {
+                candidato.tanque.sincronizar(datos);
+            }
+
             if (Number.isFinite(datos.municion)) {
                 candidato.tanque.arma.ajustarMunicion(datos.municion);
             }
@@ -2015,6 +2103,33 @@ export class ControladorPartida {
         if (aviso) {
             this.#avisoOleadaPendiente = aviso;
         }
+    }
+
+    /**
+     * Corrige la predicción del tanque local con la posición autorizada.
+     *
+     * Un error chico se absorbe de a poco para no cortar el movimiento; un
+     * error grande (respawn, choque acumulado) salta al estado del anfitrión.
+     * @param {object} datos snapshot del jugador local
+     */
+    #reconciliarJugadorLocal(datos) {
+        const tanque = this.#tanque;
+        if (!tanque) {
+            return;
+        }
+
+        const correccion = calcularCorreccion(
+            { x: tanque.x, y: tanque.y },
+            { x: datos?.x, y: datos?.y }
+        );
+
+        if (correccion.salto) {
+            tanque.sincronizar(datos);
+            return;
+        }
+
+        tanque.reposicionar(correccion.x, correccion.y);
+        tanque.ajustarVida(datos?.vidaActual);
     }
 
     /**

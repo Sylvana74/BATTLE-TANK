@@ -50,3 +50,15 @@ test('el controlador fusiona el recargar del teclado y lo envía por la red', ()
     assert.match(CONTROLADOR, /recargar:\s*entradas\.recargar \|\| this\.#recargarPendiente/);
     assert.match(CONTROLADOR, /arma\.iniciarRecargaManual\(\)/);
 });
+
+test('el contrato de red propaga el joystick y el apuntado del invitado', () => {
+    const entrada = normalizarEntrada({
+        direccion: 90,
+        intensidad: 0.5,
+        apuntado: 180
+    });
+
+    assert.equal(entrada.direccion, 90);
+    assert.equal(entrada.intensidad, 0.5);
+    assert.equal(entrada.apuntado, 180);
+});

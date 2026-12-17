@@ -11,7 +11,7 @@ Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), de
 * **Supervivencia (1 Jugador):** Enfrentá oleadas progresivas de tanques enemigos, recolectá recursos y mejorá tu blindaje, velocidad y armamento entre rondas.
 * **Duelo 1v1:** Combate directo por rondas y vidas con aparición dinámica de *power-ups* en el campo de batalla.
 * **Co-op Local (2 Jugadores):** Partida cooperativa en la misma computadora utilizando teclado dividido.
-* **Multijugador Online P2P:** Creación y unión a salas remotas en tiempo real mediante conexión *peer-to-peer* (WebRTC / PeerJS) usando códigos de sala sin necesidad de servidor dedicado.  
+* **Multijugador Online P2P:** Creación y unión a salas remotas en tiempo real mediante conexión *peer-to-peer* (WebRTC nativo) e intercambio de códigos de oferta/respuesta copiables, sin servidor de señalización propio. Usa STUN público y admite TURN configurable para redes restrictivas.
 
 ---
 
@@ -60,7 +60,7 @@ Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), de
 
 * **Frontend:** HTML5, CSS3, JavaScript (ES6+ Vanilla JS)
 * **Renderizado y Audio:** HTML5 Canvas 2D, Web Audio API (efectos de impacto y volumen espacial)
-* **Multijugador:** WebRTC / PeerJS (canal P2P directo entre navegadores)
+* **Multijugador:** WebRTC nativo (canal de datos P2P + señalización manual oferta/respuesta), STUN público y TURN configurable
 * **Arquitectura:** Separación estricta por capas (**Dominio**, **Infraestructura**, **Presentación**) bajo patrón MVC y Web Components nativos:
   ```text
   ├── index.html          # Punto de entrada de la aplicación
@@ -72,3 +72,28 @@ Juego web de combate táctico de tanques con vista cenital (**top-down 2D**), de
       ├── dominio/        # Lógica de reglas, ángulos, armas y mejoras
       ├── infraestructura/# Adaptadores de entrada (teclado/táctil), audio y red P2P
       └── presentacion/   # Controladores, vistas de Canvas, HUD y configuración JSON de niveles
+  ```
+
+---
+
+## 🚀 Cómo correr el proyecto
+
+```bash
+npm test        # Suite de pruebas (Node --test)
+npm run serve   # Servidor local en http://localhost:8080
+```
+
+### Configurar TURN (redes restrictivas)
+
+Por defecto se usa STUN público. Si alguno de los jugadores está detrás de un NAT simétrico o una red corporativa, hace falta un TURN. Se configura sin tocar el código, antes de cargar `src/main.js`:
+
+```html
+<script>
+  window.BATTLE_TANK_ICE_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'turn:turn.midominio.com:3478', username: 'usuario', credential: 'clave' }
+  ];
+</script>
+```
+
+Si la lista está vacía o es inválida, el juego cae al STUN por defecto. La señalización manual intercambia el SDP una sola vez, así que se espera a que ICE termine de reunir candidatos (hasta 10 s) en vez de usar trickle ICE.

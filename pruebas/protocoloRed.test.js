@@ -10,6 +10,7 @@ import {
     crearMensaje,
     serializarMensaje,
     parsearMensaje,
+    esVersionCompatible,
     esSnapshotValido
 } from '../src/infraestructura/red/protocoloRed.js';
 
@@ -17,13 +18,24 @@ test('entradaVacia devuelve todos los controles en false', () => {
     const entrada = entradaVacia();
     assert.deepEqual(Object.keys(entrada).sort(), [
         'adelante',
+        'apuntado',
         'atras',
+        'direccion',
         'disparar',
         'girarDerecha',
         'girarIzquierda',
+        'intensidad',
         'recargar'
     ]);
-    assert.ok(Object.values(entrada).every((valor) => valor === false));
+    assert.equal(entrada.adelante, false);
+    assert.equal(entrada.atras, false);
+    assert.equal(entrada.girarIzquierda, false);
+    assert.equal(entrada.girarDerecha, false);
+    assert.equal(entrada.disparar, false);
+    assert.equal(entrada.recargar, false);
+    assert.equal(entrada.direccion, null);
+    assert.equal(entrada.intensidad, 0);
+    assert.equal(entrada.apuntado, null);
 });
 
 test('normalizarEntrada convierte valores truthy a booleanos', () => {
@@ -43,9 +55,33 @@ test('normalizarEntrada convierte valores truthy a booleanos', () => {
         girarIzquierda: true,
         girarDerecha: false,
         disparar: true,
-        recargar: true
+        recargar: true,
+        direccion: null,
+        intensidad: 0,
+        apuntado: null
     });
     assert.equal('extra' in entrada, false);
+});
+
+test('normalizarEntrada conserva y sanea el joystick y el apuntado', () => {
+    const entrada = normalizarEntrada({
+        direccion: 450,
+        intensidad: 1.7,
+        apuntado: -90
+    });
+
+    assert.equal(entrada.direccion, 90);
+    assert.equal(entrada.intensidad, 1);
+    assert.equal(entrada.apuntado, 270);
+
+    const invalida = normalizarEntrada({
+        direccion: 'arriba',
+        intensidad: Number.NaN,
+        apuntado: Infinity
+    });
+    assert.equal(invalida.direccion, null);
+    assert.equal(invalida.intensidad, 0);
+    assert.equal(invalida.apuntado, null);
 });
 
 test('normalizarEntrada tolera datos inválidos', () => {
@@ -68,6 +104,14 @@ test('crearMensaje incluye tipo y versión de protocolo', () => {
     assert.equal(mensaje.tipo, 'hola');
     assert.equal(mensaje.version, VERSION_PROTOCOLO);
     assert.equal(mensaje.nivel, 'bosque-claro');
+});
+
+test('esVersionCompatible acepta la versión propia o mensajes sin versión', () => {
+    assert.equal(esVersionCompatible({ tipo: 'ping', version: VERSION_PROTOCOLO }), true);
+    assert.equal(esVersionCompatible({ tipo: 'ping' }), true);
+    assert.equal(esVersionCompatible({ tipo: 'ping', version: VERSION_PROTOCOLO + 1 }), false);
+    assert.equal(esVersionCompatible({ tipo: 'ping', version: '1' }), false);
+    assert.equal(esVersionCompatible(null), false);
 });
 
 test('serializar y parsear un mensaje hacen ida y vuelta', () => {

@@ -151,6 +151,27 @@ export class Tanque {
     }
 
     /**
+     * Fija la vida al valor indicado (réplica de red) sin tocar posición,
+     * ángulos ni velocidad. No revive: con 0 el tanque queda destruido.
+     * @param {number} cantidad
+     * @returns {number} variación aplicada
+     */
+    ajustarVida(cantidad) {
+        if (!Number.isFinite(cantidad)) {
+            return 0;
+        }
+
+        const anterior = this.#vidaActual;
+        this.#vidaActual = Math.min(this.#vidaMaxima, Math.max(0, cantidad));
+
+        if (this.#vidaActual <= 0) {
+            this.#velocidad = 0;
+        }
+
+        return this.#vidaActual - anterior;
+    }
+
+    /**
      * Copia un estado externo (réplica de red) sin simular física.
      * @param {{x?: number, y?: number, anguloCasco?: number, anguloTorreta?: number, vidaActual?: number}} datos
      */

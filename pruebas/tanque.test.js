@@ -41,3 +41,19 @@ test('revivir limpia la marca de impacto', () => {
     assert.equal(tanque.impactoReciente, false);
     assert.equal(tanque.vidaActual, tanque.vidaMaxima);
 });
+
+test('ajustarVida fija la vida sin mover el tanque', () => {
+    const tanque = new Tanque({ x: 5, y: 6 });
+
+    assert.equal(tanque.ajustarVida(40), -60);
+    assert.equal(tanque.vidaActual, 40);
+    assert.equal(tanque.x, 5);
+    assert.equal(tanque.y, 6);
+
+    assert.equal(tanque.ajustarVida(999), 60);
+    assert.equal(tanque.vidaActual, tanque.vidaMaxima);
+
+    assert.equal(tanque.ajustarVida(0), -100);
+    assert.equal(tanque.estaDestruido, true);
+    assert.equal(tanque.ajustarVida(Number.NaN), 0);
+});
