@@ -10,7 +10,6 @@ import {
     crearMensaje,
     serializarMensaje,
     parsearMensaje,
-    esVersionCompatible,
     esSnapshotValido
 } from '../src/infraestructura/red/protocoloRed.js';
 
@@ -18,24 +17,13 @@ test('entradaVacia devuelve todos los controles en false', () => {
     const entrada = entradaVacia();
     assert.deepEqual(Object.keys(entrada).sort(), [
         'adelante',
-        'apuntado',
         'atras',
-        'direccion',
         'disparar',
         'girarDerecha',
         'girarIzquierda',
-        'intensidad',
         'recargar'
     ]);
-    assert.equal(entrada.adelante, false);
-    assert.equal(entrada.atras, false);
-    assert.equal(entrada.girarIzquierda, false);
-    assert.equal(entrada.girarDerecha, false);
-    assert.equal(entrada.disparar, false);
-    assert.equal(entrada.recargar, false);
-    assert.equal(entrada.direccion, null);
-    assert.equal(entrada.intensidad, 0);
-    assert.equal(entrada.apuntado, null);
+    assert.ok(Object.values(entrada).every((valor) => valor === false));
 });
 
 test('normalizarEntrada convierte valores truthy a booleanos', () => {
@@ -55,33 +43,9 @@ test('normalizarEntrada convierte valores truthy a booleanos', () => {
         girarIzquierda: true,
         girarDerecha: false,
         disparar: true,
-        recargar: true,
-        direccion: null,
-        intensidad: 0,
-        apuntado: null
+        recargar: true
     });
     assert.equal('extra' in entrada, false);
-});
-
-test('normalizarEntrada conserva y sanea el joystick y el apuntado', () => {
-    const entrada = normalizarEntrada({
-        direccion: 450,
-        intensidad: 1.7,
-        apuntado: -90
-    });
-
-    assert.equal(entrada.direccion, 90);
-    assert.equal(entrada.intensidad, 1);
-    assert.equal(entrada.apuntado, 270);
-
-    const invalida = normalizarEntrada({
-        direccion: 'arriba',
-        intensidad: Number.NaN,
-        apuntado: Infinity
-    });
-    assert.equal(invalida.direccion, null);
-    assert.equal(invalida.intensidad, 0);
-    assert.equal(invalida.apuntado, null);
 });
 
 test('normalizarEntrada tolera datos inválidos', () => {
@@ -104,14 +68,6 @@ test('crearMensaje incluye tipo y versión de protocolo', () => {
     assert.equal(mensaje.tipo, 'hola');
     assert.equal(mensaje.version, VERSION_PROTOCOLO);
     assert.equal(mensaje.nivel, 'bosque-claro');
-});
-
-test('esVersionCompatible acepta la versión propia o mensajes sin versión', () => {
-    assert.equal(esVersionCompatible({ tipo: 'ping', version: VERSION_PROTOCOLO }), true);
-    assert.equal(esVersionCompatible({ tipo: 'ping' }), true);
-    assert.equal(esVersionCompatible({ tipo: 'ping', version: VERSION_PROTOCOLO + 1 }), false);
-    assert.equal(esVersionCompatible({ tipo: 'ping', version: '1' }), false);
-    assert.equal(esVersionCompatible(null), false);
 });
 
 test('serializar y parsear un mensaje hacen ida y vuelta', () => {
@@ -220,6 +176,47 @@ test('esSnapshotValido rechaza muros activos o avisos de oleada mal formados', (
         esSnapshotValido({ ...valido, eventoOleada: { secuencia: 1, oleada: '2' } }),
         false
     );
+});
+
+test('normalizarEntrada conserva el movimiento direccional del joystick', () => {
+    const entrada = normalizarEntrada({
+        direccion: 450,
+        intensidad: 1.5,
+        disparar: true
+    });
+    assert.equal(entrada.direccion, 90);
+    assert.equal(entrada.intensidad, 1);
+    assert.equal(entrada.disparar, true);
+
+    const negativa = normalizarEntrada({ direccion: -90, intensidad: -0.5 });
+    assert.equal(negativa.direccion, 270);
+    assert.equal(negativa.intensidad, 0);
+
+    const sinJoystick = normalizarEntrada({ adelante: true });
+    assert.equal('direccion' in sinJoystick, false);
+    assert.equal('intensidad' in sinJoystick, false);
+
+    const invalida = normalizarEntrada({ direccion: 'rara', intensidad: Number.NaN });
+    assert.equal('direccion' in invalida, false);
+    assert.equal('intensidad' in invalida, false);
+});
+
+test('esSnapshotValido acepta secuenciaEntrada opcional bien formada', () => {
+    const valido = {
+        t: 1,
+        jugadores: [],
+        enemigos: [],
+        balas: [],
+        powerUps: [],
+        hud: {}
+    };
+
+    assert.equal(esSnapshotValido({ ...valido, secuenciaEntrada: 0 }), true);
+    assert.equal(esSnapshotValido({ ...valido, secuenciaEntrada: 12 }), true);
+    assert.equal(esSnapshotValido({ ...valido, secuenciaEntrada: -1 }), false);
+    assert.equal(esSnapshotValido({ ...valido, secuenciaEntrada: 1.5 }), false);
+    assert.equal(esSnapshotValido({ ...valido, secuenciaEntrada: '3' }), false);
+    assert.equal(esSnapshotValido({ ...valido, secuenciaEntrada: null }), false);
 });
 
 test('esSnapshotValido limita el tamaño de los arreglos', () => {

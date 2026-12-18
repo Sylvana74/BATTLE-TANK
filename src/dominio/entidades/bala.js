@@ -1,12 +1,5 @@
 import { normalizarAngulo } from '../valor/angulos.js';
 
-/**
- * Entidad de dominio: Bala.
- *
- * Proyectil con movimiento rectilíneo uniforme. Se destruye al impactar un
- * muro, al salir del mundo o cuando se agota su vida útil. No depende de
- * Phaser ni del DOM.
- */
 export class Bala {
     #x;
     #y;
@@ -23,12 +16,12 @@ export class Bala {
     constructor({
         x = 0,
         y = 0,
-        angulo = 0,        // grados, convención de dominio (0° = arriba)
-        velocidad = 520,   // píxeles por segundo
+        angulo = 0,
+        velocidad = 520,
         danio = 25,
         duenoId = 'jugador',
         radio = 5,
-        vidaUtil = 2.5     // segundos antes de autodestruirse
+        vidaUtil = 2.5
     } = {}) {
         this.#x = numeroFinito(x, 0);
         this.#y = numeroFinito(y, 0);
@@ -55,11 +48,6 @@ export class Bala {
     get vidaUtilRestante() { return this.#vidaUtilRestante; }
     get activa() { return this.#activa; }
 
-    /**
-     * Avanza la bala. El dt se limita a 0.1 s para que un frame atrasado no
-     * atraviese un muro de un salto.
-     * @param {number} dt segundos
-     */
     actualizar(dt) {
         if (!this.#activa || !Number.isFinite(dt) || dt <= 0) {
             return;
@@ -75,17 +63,10 @@ export class Bala {
         }
     }
 
-    /** Marca la bala como inactiva (impacto o salida del mundo). */
     desactivar() {
         this.#activa = false;
     }
 
-    /**
-     * Indica si la bala salió de los límites del mundo.
-     * @param {number} ancho
-     * @param {number} alto
-     * @returns {boolean}
-     */
     estaFueraDe(ancho, alto) {
         if (!Number.isFinite(ancho) || !Number.isFinite(alto) || ancho <= 0 || alto <= 0) {
             return false;

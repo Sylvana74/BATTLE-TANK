@@ -4,18 +4,10 @@ export const IDIOMAS = Object.freeze(['en', 'es']);
 export const IDIOMA_POR_DEFECTO = 'en';
 export const CLAVE_ALMACENAMIENTO = 'battleTank.idioma';
 
-/** @param {unknown} valor @returns {boolean} */
 export function esIdiomaValido(valor) {
     return typeof valor === 'string' && IDIOMAS.includes(valor.trim().toLowerCase());
 }
 
-/**
- * Devuelve un idioma soportado; cualquier valor inválido cae al idioma por
- * defecto (inglés).
- * @param {unknown} valor
- * @param {'en'|'es'} porDefecto
- * @returns {'en'|'es'}
- */
 export function normalizarIdioma(valor, porDefecto = IDIOMA_POR_DEFECTO) {
     if (esIdiomaValido(valor)) {
         return valor.trim().toLowerCase();
@@ -37,15 +29,6 @@ function interpolar(texto, params) {
     ));
 }
 
-/**
- * Traduce una clave con fallback al idioma por defecto y luego al respaldo.
- * @param {string} clave
- * @param {'en'|'es'|string} idioma
- * @param {Record<string, unknown>|null} params
- * @param {Record<string, Record<string, string>>} textos
- * @param {string|null} respaldo
- * @returns {string}
- */
 export function traducir(
     clave,
     idioma = IDIOMA_POR_DEFECTO,
@@ -75,7 +58,6 @@ export function traducir(
     return interpolar(texto, params);
 }
 
-/** Lee la preferencia guardada sin romper si el almacenamiento no está disponible. */
 export function leerIdiomaGuardado(almacenamiento) {
     if (!almacenamiento || typeof almacenamiento.getItem !== 'function') {
         return IDIOMA_POR_DEFECTO;
@@ -97,14 +79,9 @@ function guardarIdioma(almacenamiento, idioma) {
     try {
         almacenamiento.setItem(CLAVE_ALMACENAMIENTO, idioma);
     } catch {
-        // El idioma sigue activo en memoria aunque el navegador bloquee storage.
     }
 }
 
-/**
- * Servicio de idioma con estado propio, persistencia opcional y suscripción.
- * No depende del DOM: `documento` y `almacenamiento` se inyectan.
- */
 export function crearServicioIdioma({
     almacenamiento = null,
     documento = null,

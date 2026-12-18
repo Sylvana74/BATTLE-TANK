@@ -1,36 +1,34 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SalaSesion, ESTADOS_SALA } from '../src/infraestructura/red/salaSesion.js';
-import { obtenerSesion } from '../src/infraestructura/red/sesionRed.js';
-import { codificarDescripcion } from '../src/infraestructura/red/senalizacion.js';
+import { ERRORES_CANAL } from '../src/infraestructura/red/canalP2P.js';
+import { obtenerSesion, registrarAcciones } from '../src/infraestructura/red/sesionRed.js';
 import { TIPOS_MENSAJE, VERSION_PROTOCOLO } from '../src/infraestructura/red/protocoloRed.js';
 
-const OFERTA = codificarDescripcion({ type: 'offer', sdp: 'v=0\r\noferta' });
-const RESPUESTA = codificarDescripcion({ type: 'answer', sdp: 'v=0\r\nrespuesta' });
-
-/** Canal falso con la misma interfaz pública que CanalP2P. */
 class CanalFalso {
-    constructor(acciones) {
+    constructor(acciones, { fallarCon = null } = {}) {
         this.acciones = acciones;
         this.enviados = [];
         this.cerrado = false;
-        this.oferta = 'OFERTA-GENERADA';
-        this.respuesta = 'RESPUESTA-GENERADA';
-        this.ofertaRecibida = null;
-        this.respuestaRecibida = null;
+        this.codigoAbierto = null;
+        this.codigoUnido = null;
+        this.fallarCon = fallarCon;
     }
 
-    async crearOferta() {
-        return this.oferta;
+    async abrirSala(codigo) {
+        if (this.fallarCon) {
+            throw Object.assign(new Error(this.fallarCon), { tipo: this.fallarCon });
+        }
+        this.codigoAbierto = codigo;
+        return codigo;
     }
 
-    async aceptarOferta(codigo) {
-        this.ofertaRecibida = codigo;
-        return this.respuesta;
-    }
-
-    async aceptarRespuesta(codigo) {
-        this.respuestaRecibida = codigo;
+    async unirse(codigo) {
+        if (this.fallarCon) {
+            throw Object.assign(new Error(this.fallarCon), { tipo: this.fallarCon });
+        }
+        this.codigoUnido = codigo;
+        this.acciones.alConectar();
     }
 
     enviar(mensaje) {
@@ -43,121 +41,105 @@ class CanalFalso {
     }
 }
 
-function crearSalaDePrueba({ fabricaCodigo = null } = {}) {
+function crearSalaDePrueba({ fallos = [], codigos = ['ABCDE'] } = {}) {
     const canales = [];
-    const canalesCodigo = [];
     const partidas = [];
     const vistas = [];
+    let indiceCodigo = 0;
+
     const sala = new SalaSesion({
         crearCanal: (acciones) => {
-            const canal = new CanalFalso(acciones);
+            const canal = new CanalFalso(acciones, { fallarCon: fallos[canales.length] ?? null });
             canales.push(canal);
             return canal;
         },
-        crearCanalCodigo: fabricaCodigo
-            ? (acciones) => {
-                const canal = fabricaCodigo(acciones);
-                canalesCodigo.push(canal);
-                return canal;
-            }
-            : null
+        generarCodigo: () => codigos[Math.min(indiceCodigo++, codigos.length - 1)]
     });
 
     sala.registrarVista((vista) => vistas.push(vista));
     sala.registrarPartida((nivelId) => partidas.push(nivelId));
 
-    return { sala, canales, canalesCodigo, partidas, vistas };
+    return { sala, canales, partidas, vistas };
 }
 
-test('crearSala genera la oferta y deja el canal en la sesión', async () => {
+test('crearSala abre la sala con un código corto y queda esperando rival', async () => {
     const { sala, canales, vistas } = crearSalaDePrueba();
 
     assert.equal(await sala.crearSala(), true);
-    assert.equal(sala.estado, ESTADOS_SALA.OFERTA_LISTA);
+    assert.equal(sala.estado, ESTADOS_SALA.ESPERANDO_RIVAL);
     assert.equal(sala.rol, 'host');
-    assert.equal(sala.vista.oferta, 'OFERTA-GENERADA');
+    assert.equal(sala.vista.codigo, 'ABCDE');
+    assert.equal(canales[0].codigoAbierto, 'ABCDE');
     assert.equal(obtenerSesion().canal, canales[0]);
     assert.equal(obtenerSesion().rol, 'host');
-    assert.equal(vistas.at(-1).estado, ESTADOS_SALA.OFERTA_LISTA);
+    assert.equal(vistas.at(-1).estado, ESTADOS_SALA.ESPERANDO_RIVAL);
 });
 
-test('conectar completa el handshake en el anfitrión y habilita iniciar', async () => {
+test('si el código ya está ocupado se prueba con otro', async () => {
+    const { sala, canales } = crearSalaDePrueba({
+        fallos: [ERRORES_CANAL.CODIGO_OCUPADO],
+        codigos: ['AAAAA', 'BBBBB']
+    });
+
+    assert.equal(await sala.crearSala(), true);
+    assert.equal(canales.length, 2);
+    assert.equal(canales[0].cerrado, true);
+    assert.equal(sala.vista.codigo, 'BBBBB');
+});
+
+test('sin servidor de salas se informa el error', async () => {
+    const { sala } = crearSalaDePrueba({ fallos: [ERRORES_CANAL.SIN_SERVIDOR] });
+
+    assert.equal(await sala.crearSala(), false);
+    assert.equal(sala.estado, ESTADOS_SALA.ERROR);
+    assert.equal(sala.vista.mensajeClave, 'sala.mensajes.sinServidor');
+});
+
+test('el anfitrión solo puede iniciar con el invitado conectado', async () => {
     const { sala, canales } = crearSalaDePrueba();
 
     await sala.crearSala();
-    assert.equal(await sala.conectar(RESPUESTA), true);
-    assert.equal(canales[0].respuestaRecibida, RESPUESTA);
-    assert.equal(sala.estado, ESTADOS_SALA.ESPERANDO_CONEXION);
-
     assert.equal(sala.iniciarPartida('bosque-claro'), false);
 
     canales[0].acciones.alConectar();
     assert.equal(sala.estado, ESTADOS_SALA.CONECTADA);
 
-    assert.equal(sala.iniciarPartida('bosque-claro'), true);
+    assert.equal(sala.iniciarPartida('bosque-claro', 'diablo'), true);
     assert.deepEqual(
         canales[0].enviados.at(-1),
-        { tipo: TIPOS_MENSAJE.HOLA, version: VERSION_PROTOCOLO, nivel: 'bosque-claro' }
+        { tipo: TIPOS_MENSAJE.HOLA, version: VERSION_PROTOCOLO, nivel: 'bosque-claro', dificultad: 'diablo' }
     );
-    assert.equal(sala.vista.nivelId, 'bosque-claro');
     assert.equal(obtenerSesion().nivelId, 'bosque-claro');
 });
 
-test('unirse acepta una oferta y arranca la partida al recibir hola', async () => {
+test('unirse normaliza el código, conecta y arranca al recibir hola', async () => {
     const { sala, canales, partidas } = crearSalaDePrueba();
 
-    assert.equal(await sala.unirse(OFERTA), true);
-    assert.equal(sala.estado, ESTADOS_SALA.ESPERANDO_CONEXION);
-    assert.equal(sala.rol, 'invitado');
-    assert.equal(sala.vista.respuesta, 'RESPUESTA-GENERADA');
-    assert.equal(canales[0].ofertaRecibida, OFERTA);
-
-    canales[0].acciones.alConectar();
+    assert.equal(await sala.unirse(' ab-cde '), true);
+    assert.equal(canales[0].codigoUnido, 'ABCDE');
     assert.equal(sala.estado, ESTADOS_SALA.CONECTADA);
+    assert.equal(sala.rol, 'invitado');
 
-    canales[0].acciones.alRecibir({
-        tipo: TIPOS_MENSAJE.HOLA,
-        version: 1,
-        nivel: 'desierto-dunas'
-    });
+    canales[0].acciones.alRecibir({ tipo: TIPOS_MENSAJE.HOLA, version: 1, nivel: 'desierto-dunas' });
 
     assert.deepEqual(partidas, ['desierto-dunas']);
     assert.equal(sala.vista.nivelId, 'desierto-dunas');
 });
 
-test('unirse rechaza códigos que no son ofertas', async () => {
-    const { sala } = crearSalaDePrueba();
+test('unirse rechaza códigos mal escritos sin abrir conexión', async () => {
+    const { sala, canales } = crearSalaDePrueba();
 
     assert.equal(await sala.unirse('basura'), false);
+    assert.equal(canales.length, 0);
     assert.equal(sala.estado, ESTADOS_SALA.ERROR);
-    assert.match(sala.vista.mensaje, /oferta válida/);
+    assert.equal(sala.vista.mensajeClave, 'sala.mensajes.codigoInvalido');
 });
 
-test('un hola con versión incompatible no arranca la partida', async () => {
-    const { sala, canales, partidas } = crearSalaDePrueba();
+test('unirse a una sala que no existe avisa con un mensaje claro', async () => {
+    const { sala } = crearSalaDePrueba({ fallos: [ERRORES_CANAL.SALA_INEXISTENTE] });
 
-    await sala.unirse(OFERTA);
-    canales[0].acciones.alConectar();
-    canales[0].acciones.alRecibir({
-        tipo: TIPOS_MENSAJE.HOLA,
-        version: VERSION_PROTOCOLO + 1,
-        nivel: 'bosque-claro'
-    });
-
-    assert.deepEqual(partidas, []);
-    assert.equal(sala.estado, ESTADOS_SALA.ERROR);
-    assert.match(sala.vista.mensaje, /versión/i);
-});
-
-test('conectar exige una oferta host previa y una respuesta válida', async () => {
-    const { sala } = crearSalaDePrueba();
-
-    assert.equal(await sala.conectar(RESPUESTA), false);
-    assert.equal(sala.estado, ESTADOS_SALA.ERROR);
-
-    await sala.crearSala();
-    assert.equal(await sala.conectar(OFERTA), false);
-    assert.match(sala.vista.mensaje, /respuesta válida/);
+    assert.equal(await sala.unirse('ZZZZZ'), false);
+    assert.equal(sala.vista.mensajeClave, 'sala.mensajes.salaInexistente');
 });
 
 test('una desconexión pasa a desconectada y reconectar vuelve a inactiva', async () => {
@@ -197,7 +179,7 @@ test('el ping se envía solo con conexión y el pong actualiza la latencia', asy
 test('el ping recibido se responde con pong', async () => {
     const { sala, canales } = crearSalaDePrueba();
 
-    await sala.unirse(OFERTA);
+    await sala.unirse('ABCDE');
     canales[0].acciones.alRecibir({ tipo: TIPOS_MENSAJE.PING, t: 42 });
 
     assert.deepEqual(canales[0].enviados.at(-1), {
@@ -207,8 +189,62 @@ test('el ping recibido se responde con pong', async () => {
     });
 });
 
+test('el invitado recibe la dificultad del anfitrión y no reinicia con un hola repetido', async () => {
+    const { sala, canales } = crearSalaDePrueba();
+    const partidas = [];
+    sala.registrarPartida((nivelId, dificultad) => partidas.push([nivelId, dificultad]));
+
+    await sala.unirse('ABCDE');
+    canales[0].acciones.alRecibir({ tipo: TIPOS_MENSAJE.HOLA, nivel: 'ciudad-centro', dificultad: 'facil' });
+    canales[0].acciones.alRecibir({ tipo: TIPOS_MENSAJE.HOLA, nivel: 'ciudad-centro', dificultad: 'facil' });
+
+    assert.deepEqual(partidas, [['ciudad-centro', 'facil']]);
+});
+
+test('los mensajes del juego llegan al controlador de la partida', async () => {
+    const { sala, canales } = crearSalaDePrueba();
+    const recibidos = [];
+    const eventos = [];
+    registrarAcciones({
+        alRecibir: (mensaje) => recibidos.push(mensaje.tipo),
+        alReconectando: () => eventos.push('reconectando'),
+        alConectar: () => eventos.push('conectar'),
+        alDesconectar: () => eventos.push('desconectar')
+    });
+
+    await sala.unirse('ABCDE');
+    canales[0].acciones.alRecibir({ tipo: TIPOS_MENSAJE.ESTADO, estado: {} });
+    canales[0].acciones.alRecibir({ tipo: TIPOS_MENSAJE.ENTRADA, entrada: {} });
+    canales[0].acciones.alRecibir({ tipo: TIPOS_MENSAJE.PING, t: 1 });
+    canales[0].acciones.alReconectando();
+    assert.equal(sala.estado, ESTADOS_SALA.RECONECTANDO);
+    canales[0].acciones.alConectar();
+    assert.equal(sala.vista.mensajeClave, 'sala.mensajes.reconectado');
+    canales[0].acciones.alDesconectar();
+
+    assert.deepEqual(recibidos, [TIPOS_MENSAJE.ESTADO, TIPOS_MENSAJE.ENTRADA]);
+    assert.deepEqual(eventos, ['conectar', 'reconectando', 'conectar', 'desconectar']);
+    registrarAcciones(null);
+});
+
+test('al reconectarse en plena partida el anfitrión vuelve a mandar el hola', async () => {
+    const { sala, canales } = crearSalaDePrueba();
+
+    await sala.crearSala();
+    canales[0].acciones.alConectar();
+    sala.iniciarPartida('desierto-dunas', 'dificil');
+    canales[0].enviados.length = 0;
+
+    canales[0].acciones.alReconectando();
+    canales[0].acciones.alConectar();
+
+    assert.equal(canales[0].enviados[0].tipo, TIPOS_MENSAJE.HOLA);
+    assert.equal(canales[0].enviados[0].nivel, 'desierto-dunas');
+    assert.equal(canales[0].enviados[0].dificultad, 'dificil');
+});
+
 test('la vista se puede registrar y liberar', () => {
-    const sala = new SalaSesion({ crearCanal: () => new CanalFalso({}) });
+    const sala = new SalaSesion({ crearCanal: (acciones) => new CanalFalso(acciones) });
     const recibidas = [];
     const vista = (estado) => recibidas.push(estado);
 
@@ -216,7 +252,6 @@ test('la vista se puede registrar y liberar', () => {
     sala.reconectar();
     assert.equal(recibidas.length, 1);
 
-    // Quitar otra vista no toca la registrada.
     sala.quitarVista(() => {});
     sala.reconectar();
     assert.equal(recibidas.length, 2);
@@ -224,95 +259,4 @@ test('la vista se puede registrar y liberar', () => {
     sala.quitarVista(vista);
     sala.reconectar();
     assert.equal(recibidas.length, 2);
-});
-
-/** Canal falso del modo por código (sin oferta/respuesta). */
-class CanalCodigoFalso {
-    constructor(acciones) {
-        this.acciones = acciones;
-        this.entradas = [];
-        this.enviados = [];
-        this.cerrado = false;
-        this.falla = false;
-    }
-
-    async entrar(codigo, rol) {
-        this.entradas.push({ codigo, rol });
-        return !this.falla;
-    }
-
-    enviar(mensaje) {
-        this.enviados.push(mensaje);
-        return true;
-    }
-
-    cerrar() {
-        this.cerrado = true;
-    }
-}
-
-test('crearSalaConCodigo abre la sala por código y espera al invitado', async () => {
-    const { sala, canalesCodigo, vistas } = crearSalaDePrueba({
-        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
-    });
-
-    assert.equal(await sala.crearSalaConCodigo(), true);
-    assert.equal(sala.estado, ESTADOS_SALA.ESPERANDO_INVITADO);
-    assert.equal(sala.rol, 'host');
-    assert.equal(sala.vista.codigo.length, 6);
-    assert.equal(canalesCodigo[0].entradas[0].codigo, sala.vista.codigo);
-    assert.equal(canalesCodigo[0].entradas[0].rol, 'host');
-    assert.equal(obtenerSesion().canal, canalesCodigo[0]);
-    assert.equal(obtenerSesion().rol, 'host');
-    assert.equal(vistas.at(-1).estado, ESTADOS_SALA.ESPERANDO_INVITADO);
-    assert.match(sala.vista.mensaje, new RegExp(sala.vista.codigo));
-});
-
-test('unirseConCodigo normaliza el código y entra como invitado', async () => {
-    const { sala, canalesCodigo } = crearSalaDePrueba({
-        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
-    });
-
-    assert.equal(await sala.unirseConCodigo(' tank-42 '), true);
-    assert.equal(sala.estado, ESTADOS_SALA.ESPERANDO_CONEXION);
-    assert.equal(sala.rol, 'invitado');
-    assert.equal(sala.vista.codigo, 'TANK42');
-    assert.deepEqual(canalesCodigo[0].entradas[0], { codigo: 'TANK42', rol: 'invitado' });
-    assert.equal(obtenerSesion().rol, 'invitado');
-});
-
-test('unirseConCodigo rechaza un código inválido sin abrir canal', async () => {
-    const { sala, canalesCodigo } = crearSalaDePrueba({
-        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
-    });
-
-    assert.equal(await sala.unirseConCodigo('abc'), false);
-    assert.equal(sala.estado, ESTADOS_SALA.ERROR);
-    assert.match(sala.vista.mensaje, /6 letras/);
-    assert.equal(canalesCodigo.length, 0);
-});
-
-test('el fallo del canal por código deja la sala en error', async () => {
-    const { sala, canalesCodigo } = crearSalaDePrueba({
-        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
-    });
-
-    await sala.crearSalaConCodigo();
-    canalesCodigo[0].acciones.alFallar('sala.mensajes.tiempoAgotado');
-
-    assert.equal(sala.estado, ESTADOS_SALA.ERROR);
-    assert.match(sala.vista.mensaje, /5 minutos/);
-    assert.equal(obtenerSesion().canal, null);
-});
-
-test('cuando el invitado entra, la sala por código queda conectada y el host puede iniciar', async () => {
-    const { sala, canalesCodigo } = crearSalaDePrueba({
-        fabricaCodigo: (acciones) => new CanalCodigoFalso(acciones)
-    });
-
-    await sala.crearSalaConCodigo();
-    canalesCodigo[0].acciones.alConectar();
-
-    assert.equal(sala.estado, ESTADOS_SALA.CONECTADA);
-    assert.equal(sala.iniciarPartida('bosque-claro'), true);
 });

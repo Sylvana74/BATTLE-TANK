@@ -36,7 +36,19 @@ function construirEscritorio(resumen, t, mapa) {
     const lineas = [];
     const textoVida = `${fijo(resumen.vidaActual)}/${fijo(resumen.vidaMaxima)}`;
 
-    if (resumen.modo === 'duelo') {
+    if (resumen.modo === 'tutorial') {
+        lineas.push(
+            t('hud.tutorial.linea1', { mapa }),
+            conRecarga(
+                t('hud.duelo.municion', {
+                    actual: resumen.municionActual,
+                    maxima: resumen.municionMaxima
+                }),
+                resumen,
+                t
+            )
+        );
+    } else if (resumen.modo === 'duelo') {
         lineas.push(
             t('hud.duelo.linea1', { mapa }),
             conRecarga(
@@ -122,6 +134,16 @@ function construirCompacto(resumen, t) {
         t
     );
 
+    if (resumen.modo === 'tutorial') {
+        return {
+            textoVida,
+            textoHud: t('hud.tutorial.compacto', {
+                paso: entero(hud.paso),
+                total: entero(hud.totalPasos)
+            })
+        };
+    }
+
     if (resumen.modo === 'duelo') {
         return {
             textoVida,
@@ -145,12 +167,6 @@ function construirCompacto(resumen, t) {
     };
 }
 
-/**
- * Genera los dos textos del HUD (vida y cuerpo multilínea) en formato
- * escritorio o compacto móvil/apaisado.
- * @param {{resumen?: object, t?: Function, compacto?: boolean, mapa?: string}} opciones
- * @returns {{textoVida: string, textoHud: string}}
- */
 export function construirTextosHud({
     resumen = {},
     t = (clave) => clave,

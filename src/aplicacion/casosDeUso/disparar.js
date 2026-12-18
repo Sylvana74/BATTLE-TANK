@@ -1,18 +1,9 @@
 import { Bala } from '../../dominio/entidades/bala.js';
 
-/** Distancia desde el centro del tanque hasta la boca del cañón. */
 const DISTANCIA_BOCA = 14;
 
-/** Cantidad máxima de proyectiles por ráfaga. */
 export const MAXIMO_DISPAROS_RAFAGA = 5;
 
-/**
- * Caso de uso: Disparar.
- *
- * Coordina la intención de disparo con las reglas del arma (munición y
- * cooldown) y, si corresponde, crea la bala en la boca del cañón.
- * No depende de Phaser ni del DOM.
- */
 export class Disparar {
     #tanque;
 
@@ -23,11 +14,6 @@ export class Disparar {
         this.#tanque = tanque;
     }
 
-    /**
-     * Crea una bala en la boca del cañón con el ángulo indicado.
-     * @param {number} angulo grados
-     * @returns {Bala}
-     */
     #crearBala(angulo) {
         const arma = this.#tanque.arma;
         const radianes = (angulo * Math.PI) / 180;
@@ -43,11 +29,6 @@ export class Disparar {
         });
     }
 
-    /**
-     * Intenta disparar con el estado de entrada actual.
-     * @param {{disparar?: boolean}} estadoEntrada
-     * @returns {Bala|null} la bala creada o null si no se puede disparar
-     */
     ejecutar(estadoEntrada = {}) {
         if (!estadoEntrada || !estadoEntrada.disparar) {
             return null;
@@ -61,17 +42,6 @@ export class Disparar {
         return this.#crearBala(this.#tanque.anguloTorreta);
     }
 
-    /**
-     * Dispara una ráfaga simétrica consume un solo disparo del arma.
-     *
-     * Con `cantidad = 2` y `dispersion = 10` salen dos balas a -5° y +5°; con
-     * `cantidad = 3`, a -10°, 0° y +10°. La usan los arquetipos enemigos de
-     * doble cañón y el jefe.
-     *
-     * @param {{disparar?: boolean}} estadoEntrada
-     * @param {{cantidad?: number, dispersion?: number}} opciones
-     * @returns {Bala[]} balas creadas (vacío si no se puede disparar)
-     */
     ejecutarRafaga(estadoEntrada = {}, { cantidad = 1, dispersion = 0 } = {}) {
         if (!estadoEntrada || !estadoEntrada.disparar) {
             return [];
@@ -93,12 +63,6 @@ export class Disparar {
         });
     }
 
-    /**
-     * Ejecuta un disparo completo: una bala, o tres si el arma tiene activo el
-     * disparo triple (con dispersión a ambos lados).
-     * @param {{disparar?: boolean}} estadoEntrada
-     * @returns {Bala[]} balas creadas (vacío si no se puede disparar)
-     */
     ejecutarSalva(estadoEntrada = {}) {
         const bala = this.ejecutar(estadoEntrada);
 

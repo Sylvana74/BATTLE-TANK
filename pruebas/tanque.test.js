@@ -10,7 +10,6 @@ test('el impacto reciente dura un segundo tras recibir daño efectivo', () => {
     tanque.recibirDanio(10);
     assert.equal(tanque.impactoReciente, true);
 
-    // La simulación limita cada paso a 0.1 s.
     for (let paso = 0; paso < 9; paso += 1) {
         tanque.actualizar(0.1, {});
     }
@@ -40,20 +39,4 @@ test('revivir limpia la marca de impacto', () => {
     tanque.revivir(10, 20);
     assert.equal(tanque.impactoReciente, false);
     assert.equal(tanque.vidaActual, tanque.vidaMaxima);
-});
-
-test('ajustarVida fija la vida sin mover el tanque', () => {
-    const tanque = new Tanque({ x: 5, y: 6 });
-
-    assert.equal(tanque.ajustarVida(40), -60);
-    assert.equal(tanque.vidaActual, 40);
-    assert.equal(tanque.x, 5);
-    assert.equal(tanque.y, 6);
-
-    assert.equal(tanque.ajustarVida(999), 60);
-    assert.equal(tanque.vidaActual, tanque.vidaMaxima);
-
-    assert.equal(tanque.ajustarVida(0), -100);
-    assert.equal(tanque.estaDestruido, true);
-    assert.equal(tanque.ajustarVida(Number.NaN), 0);
 });

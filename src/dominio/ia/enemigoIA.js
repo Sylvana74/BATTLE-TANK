@@ -20,14 +20,6 @@ import {
     TOLERANCIA_GIRO
 } from './constantesIA.js';
 
-/**
- * IA de un tanque enemigo.
- *
- * Implementa el patrón Estado: delega el comportamiento en el estado actual
- * (patrulla → persecución → evasiva) y lo reemplaza cuando el estado decide
- * una transición. No depende de Phaser ni del DOM: recibe el contexto del
- * mundo (jugador y muros) y alimenta al Tanque con una entrada sintética.
- */
 export class EnemigoIA {
     #tanque;
     #estados;
@@ -96,11 +88,6 @@ export class EnemigoIA {
     get toleranciaDisparo() { return this.#toleranciaDisparo; }
     get distanciaPreferida() { return this.#distanciaPreferida; }
 
-    /**
-     * Avanza un frame de IA.
-     * @param {number} dt segundos
-     * @param {{jugador?: {x: number, y: number}, muros?: Array<object>}} contexto
-     */
     actualizar(dt, contexto = {}) {
         if (!this.#tanque || this.#tanque.estaDestruido) {
             return null;
@@ -120,15 +107,6 @@ export class EnemigoIA {
         return entrada;
     }
 
-    /**
-     * Indica si la torreta está alineada con un objetivo, dentro del alcance y
-     * con línea de vista libre (sin muros de por medio).
-     * Lo usan los estados para decidir si disparar.
-     * @param {number} x
-     * @param {number} y
-     * @param {{muros?: Array<object>}} contexto
-     * @returns {boolean}
-     */
     puedeDispararA(x, y, contexto = {}) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) {
             return false;
@@ -156,11 +134,6 @@ export class EnemigoIA {
         );
     }
 
-    /**
-     * Indica si el jugador está a la vista (sin muros que tapen el segmento).
-     * @param {{jugador?: {x: number, y: number}, muros?: Array<object>}} contexto
-     * @returns {boolean}
-     */
     hayLineaDeVistaAJugador(contexto = {}) {
         const jugador = contexto?.jugador;
         if (!jugador || !Number.isFinite(jugador.x) || !Number.isFinite(jugador.y)) {
@@ -176,17 +149,6 @@ export class EnemigoIA {
         );
     }
 
-    /**
-     * Punto intermedio para rodear el muro que tapa la línea al jugador.
-     *
-     * Si ya hay línea de vista devuelve la posición del jugador. Si no, rodea
-     * el primer muro bloqueante por el lado que deja ver al jugador y no
-     * encima al tanque en otro muro.
-     *
-     * @param {{x: number, y: number}} jugador
-     * @param {Array<object>} muros
-     * @returns {{x: number, y: number}}
-     */
     buscarPuntoDeFlanqueo(jugador, muros = []) {
         const tanque = this.#tanque;
         const objetivo = puntoValido(jugador)
@@ -213,7 +175,7 @@ export class EnemigoIA {
         const dx = objetivo.x - tanque.x;
         const dy = objetivo.y - tanque.y;
         const distancia = Math.hypot(dx, dy) || 1;
-        // Perpendicular unitaria al segmento tanque → jugador.
+
         const px = -dy / distancia;
         const py = dx / distancia;
         const separacion = muro.radio + tanque.radio + MARGEN_FLANQUEO;
@@ -242,15 +204,6 @@ export class EnemigoIA {
         )[0];
     }
 
-    /**
-     * Punto lateral para esquivar fuego enemigo sin dejar de apuntar al
-     * jugador. Elige el lado libre de muros y, si ambos lo están, el que
-     * conserva línea de vista.
-     *
-     * @param {{x: number, y: number}} jugador
-     * @param {Array<object>} muros
-     * @returns {{x: number, y: number}|null}
-     */
     puntoDeEvasion(jugador, muros = []) {
         if (!puntoValido(jugador)) {
             return null;
@@ -299,11 +252,6 @@ export class EnemigoIA {
         this.#estadoActual.entrar(this);
     }
 
-    /**
-     * Distancia al jugador. Si el contexto no lo define, es infinita.
-     * @param {{jugador?: {x: number, y: number}}} contexto
-     * @returns {number}
-     */
     distanciaAlJugador(contexto = {}) {
         const jugador = contexto.jugador;
         if (!jugador || !Number.isFinite(jugador.x) || !Number.isFinite(jugador.y)) {
@@ -312,28 +260,10 @@ export class EnemigoIA {
         return Math.hypot(jugador.x - this.#tanque.x, jugador.y - this.#tanque.y);
     }
 
-    /**
-     * Distancia del tanque a un punto.
-     * @param {number} x
-     * @param {number} y
-     * @returns {number}
-     */
     distanciaA(x, y) {
         return Math.hypot(x - this.#tanque.x, y - this.#tanque.y);
     }
 
-    /**
-     * Construye la entrada de control para dirigirse a un punto.
-     *
-     * El casco gira hacia el objetivo y solo avanza cuando está alineado. Si
-     * se indica una distancia a mantener, retrocede cuando queda demasiado
-     * cerca.
-     *
-     * @param {number} x
-     * @param {number} y
-     * @param {{mantenerDistancia?: number}} opciones
-     * @returns {{adelante: boolean, atras: boolean, girarIzquierda: boolean, girarDerecha: boolean, disparar: boolean}}
-     */
     entradaHacia(x, y, { mantenerDistancia = 0 } = {}) {
         const entrada = entradaVacia();
 
@@ -364,11 +294,6 @@ export class EnemigoIA {
         return entrada;
     }
 
-    /**
-     * Punto de patrulla actual, salteando los que estén tapados por muros.
-     * @param {{muros?: Array<object>}} contexto
-     * @returns {{x: number, y: number}}
-     */
     puntoPatrullaActual(contexto = {}) {
         const muros = Array.isArray(contexto.muros) ? contexto.muros : [];
 
@@ -394,17 +319,10 @@ export class EnemigoIA {
         );
     }
 
-    /** Pasa al siguiente punto del recorrido de patrulla. */
     avanzarPatrulla() {
         this.#indicePatrulla = (this.#indicePatrulla + 1) % this.#puntosPatrulla.length;
     }
 
-    /**
-     * Punto de cobertura: detrás del muro más cercano, del lado opuesto al
-     * jugador. Sin muros, se aleja en línea recta.
-     * @param {{jugador?: {x: number, y: number}, muros?: Array<object>}} contexto
-     * @returns {{x: number, y: number}}
-     */
     buscarPuntoDeCobertura(contexto = {}) {
         const jugador = contexto.jugador;
         const tanque = this.#tanque;
@@ -452,21 +370,10 @@ export class EnemigoIA {
         };
     }
 
-    /**
-     * Orienta la torreta hacia un punto del mundo.
-     * @param {number} x
-     * @param {number} y
-     */
     apuntarA(x, y) {
         this.#tanque.apuntarA(x, y);
     }
 
-    /**
-     * Registra el punto que el estado actual intenta alcanzar. Se expone para
-     * depuración y pruebas de comportamiento.
-     * @param {number} x
-     * @param {number} y
-     */
     establecerObjetivo(x, y) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) {
             return;

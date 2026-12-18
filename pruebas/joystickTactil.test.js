@@ -99,13 +99,11 @@ test('accionesDesdeVector respeta una zona muerta personalizada', () => {
 });
 
 test('accionesDesdeVector exige superar la zona de giro para girar', () => {
-    // Desvío lateral chico: avanza pero no gira.
     const suave = accionesDesdeVector({ x: 0.35, y: -0.5 });
     assert.equal(suave.adelante, true);
     assert.equal(suave.girarDerecha, false);
     assert.equal(suave.girarIzquierda, false);
 
-    // Pasada la zona de giro y con intención lateral, gira.
     const decidido = accionesDesdeVector({ x: 0.45, y: -0.5 });
     assert.equal(decidido.adelante, true);
     assert.equal(decidido.girarDerecha, true);
@@ -118,12 +116,10 @@ test('accionesDesdeVector exige superar la zona de giro para girar', () => {
 });
 
 test('accionesDesdeVector prioriza el eje dominante', () => {
-    // Muy adelante con poco lateral: recto, sin giro accidental.
     const recto = accionesDesdeVector({ x: 0.5, y: -1 });
     assert.equal(recto.adelante, true);
     assert.equal(recto.girarDerecha, false);
 
-    // El lateral domina: gira además de avanzar.
     const curva = accionesDesdeVector({ x: 0.8, y: -0.4 });
     assert.equal(curva.adelante, true);
     assert.equal(curva.girarDerecha, true);
@@ -237,11 +233,10 @@ test('suavizarVector arranca y corta en seco', () => {
     const reposo = vectorVacio();
     const activo = { x: 0.4, y: -0.8, activo: true };
 
-    // Si el anterior estaba quieto, el nuevo vector pasa tal cual.
     assert.deepEqual(suavizarVector(reposo, activo), activo);
-    // Soltar el joystick frena de inmediato.
+
     assert.deepEqual(suavizarVector(activo, reposo), reposo);
-    // Sin vector nuevo válido también vuelve al reposo.
+
     assert.deepEqual(suavizarVector(activo, null), reposo);
 });
 
@@ -255,7 +250,6 @@ test('suavizarVector aplica un promedio exponencial', () => {
     assert.deepEqual(resultado, { x: 0.5, y: -0.5, activo: true });
     assert.equal(SUAVIZADO_JOYSTICK, 0.35);
 
-    // Por defecto usa el factor exportado.
     const porDefecto = suavizarVector(
         { x: 0, y: -1, activo: true },
         { x: 1, y: 0, activo: true }

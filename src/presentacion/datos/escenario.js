@@ -1,34 +1,22 @@
-/**
- * Catálogo de tipos de muro del escenario.
- *
- * Cada nivel de `niveles.json` referencia estos tipos por nombre. La textura,
- * la resistencia y el efecto al destruirse viven acá para que el diseño del
- * nivel sea solo datos.
- *
- * `explosion.efecto`:
- *  - 'fuego': daño en área a tanques y muros cercanos (puede encadenar).
- *  - 'humo': solo efecto visual, sin daño.
- *  - ausente: se destruye sin explosión.
- */
 export const TIPOS_MURO = Object.freeze({
     madera: Object.freeze({
         textura: 'cajaMadera',
         radio: 30,
-        vidaMaxima: 75,   // 3 impactos de 25
+        vidaMaxima: 75,
         escala: 2,
         profundidad: 5
     }),
     metal: Object.freeze({
         textura: 'cajaMetal',
         radio: 30,
-        vidaMaxima: 150,  // 6 impactos de 25
+        vidaMaxima: 150,
         escala: 2,
         profundidad: 5
     }),
     barril: Object.freeze({
         textura: 'barrilVerde',
         radio: 24,
-        vidaMaxima: 50,   // 2 impactos de 25
+        vidaMaxima: 50,
         escala: 2,
         profundidad: 5,
         explosion: Object.freeze({
@@ -105,7 +93,7 @@ export const TIPOS_MURO = Object.freeze({
         vidaMaxima: 1,
         escala: 2,
         destruible: false,
-        // La copa tapa a los tanques (jugador 10, enemigos 9).
+
         profundidad: 12
     }),
     arbolSeco: Object.freeze({
@@ -118,7 +106,6 @@ export const TIPOS_MURO = Object.freeze({
     })
 });
 
-/** Representación visual de los power-ups. */
 export const POWER_UPS_VISUALES = Object.freeze({
     vida: Object.freeze({ color: 0xff5252, simbolo: '♥' }),
     velocidad: Object.freeze({ color: 0x5ad46a, simbolo: '⚡' }),

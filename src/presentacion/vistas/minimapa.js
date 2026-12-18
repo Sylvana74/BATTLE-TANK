@@ -19,6 +19,7 @@ export const COLORES_MINIMAPA = Object.freeze({
     jugador: '#46c8ff',
     aliado: '#a9e9ff',
     enemigo: '#ff5252',
+    objetivo: '#ffd34d',
     powerUpVerde: '#5ad46a',
     powerUpDorado: '#ffb347',
     muro: 'rgba(157, 180, 200, 0.55)',
@@ -26,11 +27,6 @@ export const COLORES_MINIMAPA = Object.freeze({
     fondoMapa: 'rgba(11, 18, 32, 0.18)'
 });
 
-/**
- * Los power-ups se dibujan en verde o dorado según su tipo.
- * @param {string} tipo
- * @returns {string}
- */
 export function colorPowerUp(tipo = '') {
     return tipo === 'triple' || tipo === 'escudo'
         ? COLORES_MINIMAPA.powerUpDorado
@@ -55,12 +51,6 @@ function limitar(valor, minimo, maximo) {
     return Math.min(maximo, Math.max(minimo, valor));
 }
 
-/**
- * Proyecta un punto del mundo dentro del contorno dibujado del minimapa.
- * @param {{x: number, y: number}} punto
- * @param {object} modelo
- * @returns {{x: number, y: number}}
- */
 export function proyectarPuntoMinimapa(punto, modelo) {
     const mundo = modelo?.mundo ?? {};
     const anchoMundo = Number.isFinite(mundo.anchoMundo) && mundo.anchoMundo > 0
@@ -78,12 +68,6 @@ export function proyectarPuntoMinimapa(punto, modelo) {
     };
 }
 
-/**
- * Construye el modelo escalado y filtrado que consume `dibujarMinimapa`.
- * @param {object} datos
- * @param {number} tamano lado del minimapa en píxeles CSS
- * @returns {object}
- */
 export function crearModeloMinimapa(datos = {}, tamano = TAMANO_MINIMAPA_ESCRITORIO) {
     const lado = Number.isFinite(tamano) && tamano > 0
         ? tamano
@@ -117,7 +101,8 @@ export function crearModeloMinimapa(datos = {}, tamano = TAMANO_MINIMAPA_ESCRITO
         muros: [],
         powerUps: [],
         enemigos: [],
-        jugadores: []
+        jugadores: [],
+        objetivo: null
     };
 
     const radioJugador = Math.max(2, lado * 0.025);
@@ -184,7 +169,34 @@ export function crearModeloMinimapa(datos = {}, tamano = TAMANO_MINIMAPA_ESCRITO
         });
     }
 
+    if (tienePunto(datos?.objetivo)) {
+        const punto = proyectarPuntoMinimapa(datos.objetivo, modelo);
+        modelo.objetivo = {
+            x: punto.x,
+            y: punto.y,
+            letra: typeof datos.objetivo.letra === 'string' ? datos.objetivo.letra : '',
+            radio: Math.max(5, lado * 0.06)
+        };
+    }
+
     return modelo;
+}
+
+function dibujarObjetivo(ctx, objetivo) {
+    ctx.beginPath();
+    ctx.arc(objetivo.x, objetivo.y, objetivo.radio, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 211, 77, 0.25)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = COLORES_MINIMAPA.objetivo;
+    ctx.stroke();
+    if (objetivo.letra) {
+        ctx.fillStyle = COLORES_MINIMAPA.objetivo;
+        ctx.font = `bold ${Math.round(objetivo.radio * 1.5)}px Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(objetivo.letra, objetivo.x, objetivo.y + 0.5);
+    }
 }
 
 function dibujarPuntos(ctx, puntos) {
@@ -196,11 +208,6 @@ function dibujarPuntos(ctx, puntos) {
     }
 }
 
-/**
- * Dibuja el modelo sobre un contexto 2D. No crea ni busca elementos del DOM.
- * @param {CanvasRenderingContext2D} ctx
- * @param {object} modelo
- */
 export function dibujarMinimapa(ctx, modelo) {
     if (!ctx || !modelo || !modelo.mundo) {
         return;
@@ -225,6 +232,9 @@ export function dibujarMinimapa(ctx, modelo) {
 
     dibujarPuntos(ctx, modelo.powerUps);
     dibujarPuntos(ctx, modelo.enemigos);
+    if (modelo.objetivo) {
+        dibujarObjetivo(ctx, modelo.objetivo);
+    }
 
     for (const jugador of modelo.jugadores) {
         ctx.beginPath();

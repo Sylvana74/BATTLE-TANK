@@ -1,14 +1,3 @@
-/**
- * Servicio puro de autoapuntado: elige el enemigo más cercano dentro de un
- * rango opcional. No depende de Phaser, del DOM ni del controlador.
- */
-
-/**
- * @param {{x: number, y: number}|null|undefined} origen
- * @param {Array<{x: number, y: number, estaDestruido?: boolean}>} candidatos
- * @param {number} rango distancia máxima; Infinity o inválido = sin límite
- * @returns {{x: number, y: number}|null}
- */
 export function enemigoMasCercanoEnRango(origen, candidatos, rango = Infinity) {
     if (
         !origen ||

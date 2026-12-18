@@ -14,13 +14,6 @@ const PUNTOS_ENEMIGO = 100;
 const PUNTOS_OLEADA = 250;
 const INTERVALO_POWER_UP = 10;
 
-/**
- * Modo Supervivencia: oleadas finitas con mejoras entre oleadas.
- *
- * La cantidad de enemigos no la decide el gestor de oleadas: el controlador
- * escala los spawns de cada oleada y le avisa el total con
- * `ajustarEnemigosOleada` para que el conteo de restantes sea exacto.
- */
 export class ReglasSupervivencia extends ReglasModo {
     #gestor;
     #gestorPowerUps;
@@ -56,11 +49,6 @@ export class ReglasSupervivencia extends ReglasModo {
         this.#gestorPowerUps.actualizar(dt, contexto);
     }
 
-    /**
-     * Sincroniza el conteo de enemigos restantes con los que el controlador
-     * realmente generó (el nivel puede tener menos spawns que el objetivo).
-     * @param {number} cantidad
-     */
     ajustarEnemigosOleada(cantidad) {
         this.#gestor.ajustarRestantes(cantidad);
     }
@@ -90,7 +78,6 @@ export class ReglasSupervivencia extends ReglasModo {
             ? contexto.jugadores.filter((tanque) => tanque && !tanque.estaDestruido)
             : [];
 
-        // En co-op, el caído reaparece mientras su compañero siga en pie.
         if (vivos.length > 0) {
             return { tipo: 'respawn' };
         }

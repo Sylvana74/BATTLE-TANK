@@ -1,15 +1,6 @@
 import { idiomaApp } from '../../i18n/idiomaNavegador.js';
-import { crearEnlaceSala, normalizarCodigoSala } from '../../infraestructura/red/codigoSala.js';
+import { dibujarQr } from './codigoQr.js';
 
-/**
- * Interfaz HTML de la partida: menú principal, pausa, mejoras entre oleadas y
- * pantalla de fin.
- *
- * Es una vista pura de presentación: no conoce reglas de juego, solo muestra u
- * oculta pantallas y avisa de las acciones del usuario mediante callbacks.
- * Usa delegación de eventos para que los botones dinámicos (mejoras) no
- * requieran volver a enlazarse.
- */
 export class InterfazJuego {
     #acciones;
     #pantallas;
@@ -29,10 +20,10 @@ export class InterfazJuego {
     #opcionesMejoras;
     #fin;
     #silenciado;
+    #dificultad;
+    #apuntado;
+    #qrDibujado;
 
-    /**
-     * @param {{alElegirNivel?: Function, alReanudar?: Function, alVolverAlMenu?: Function, alReintentar?: Function, alElegirMejora?: Function, alContinuar?: Function, alPausar?: Function, alElegirModoOnline?: Function, alCrearSala?: Function, alUnirseSala?: Function, alConectarSala?: Function, alIniciarPartidaOnline?: Function, alReconectarSala?: Function, alCancelarSala?: Function, alReconectar?: Function}} acciones
-     */
     constructor(acciones = {}) {
         this.#acciones = acciones && typeof acciones === 'object' ? acciones : {};
         this.#controladorEventos = new AbortController();
@@ -49,6 +40,9 @@ export class InterfazJuego {
         this.#opcionesMejoras = [];
         this.#fin = null;
         this.#silenciado = false;
+        this.#dificultad = 'normal';
+        this.#apuntado = 'manual';
+        this.#qrDibujado = '';
 
         this.#pantallas = {
             menu: document.getElementById('pantalla-menu'),
@@ -69,15 +63,16 @@ export class InterfazJuego {
             bloqueInvitado: document.getElementById('sala-bloque-invitado'),
             codigo: document.getElementById('sala-codigo'),
             codigoEntrada: document.getElementById('sala-codigo-entrada'),
-            oferta: document.getElementById('sala-oferta'),
-            ofertaEntrada: document.getElementById('sala-oferta-entrada'),
-            respuesta: document.getElementById('sala-respuesta'),
-            respuestaEntrada: document.getElementById('sala-respuesta-entrada'),
+            qrBloque: document.getElementById('sala-qr-bloque'),
+            qr: document.getElementById('sala-qr'),
+            botonCompartir: document.querySelector('[data-sala="compartir"]'),
+            dificultad: document.getElementById('sala-dificultad'),
+            bloqueDificultad: document.getElementById('sala-bloque-dificultad'),
+            botonUnirse: document.querySelector('[data-sala="unirse"]'),
             botonIniciar: document.querySelector('[data-sala="iniciar"]'),
             botonReconectarFin: document.getElementById('boton-reconectar-fin'),
             botonReintentar: document.querySelector('[data-menu="reintentar"]')
         };
-
 
         this.#elementos = {
             tituloFin: document.getElementById('titulo-fin'),
@@ -89,6 +84,11 @@ export class InterfazJuego {
             panelAjustes: document.getElementById('panel-ajustes'),
             pistaApuntado: document.getElementById('pista-apuntado'),
             avisoCoop: document.getElementById('aviso-coop'),
+            avisoRed: document.getElementById('aviso-red'),
+            avisoTutorial: document.getElementById('aviso-tutorial'),
+            tituloTutorial: document.getElementById('aviso-tutorial-paso'),
+            textoTutorial: document.getElementById('aviso-tutorial-texto'),
+            descripcionDificultad: document.getElementById('descripcion-dificultad'),
             entradasAudio: Array.from(document.querySelectorAll('[data-audio]')),
             salidasAudio: new Map(
                 Array.from(document.querySelectorAll('[data-audio-valor]'))
@@ -99,10 +99,22 @@ export class InterfazJuego {
         this.#aplicarTextosEstaticos();
         this.#bajaIdioma = this.#idioma.suscribir(() => this.#actualizarIdioma());
         this.#vincularEventos();
+        this.#contenedor?.classList.add('listo');
     }
 
     #vincularEventos() {
         const { signal } = this.#controladorEventos;
+
+        this.#elementosSala.dificultad?.addEventListener('change', (evento) => {
+            this.#acciones.alElegirDificultad?.(evento.currentTarget.value);
+        }, { signal });
+
+        this.#elementosSala.codigoEntrada?.addEventListener('keydown', (evento) => {
+            if (evento.key === 'Enter') {
+                evento.preventDefault();
+                this.#acciones.alUnirseSala?.(evento.currentTarget.value);
+            }
+        }, { signal });
 
         document.addEventListener('click', (evento) => {
             const objetivo = evento.target instanceof Element ? evento.target : null;
@@ -163,6 +175,18 @@ export class InterfazJuego {
                 return;
             }
 
+            const botonApuntado = objetivo.closest('[data-apuntado]');
+            if (botonApuntado) {
+                this.#acciones.alElegirApuntado?.(botonApuntado.dataset.apuntado);
+                return;
+            }
+
+            const botonDificultad = objetivo.closest('[data-dificultad]');
+            if (botonDificultad) {
+                this.#acciones.alElegirDificultad?.(botonDificultad.dataset.dificultad);
+                return;
+            }
+
             const botonCoop = objetivo.closest('[data-coop]');
             if (botonCoop) {
                 this.#accionCoop(botonCoop.dataset.coop);
@@ -196,7 +220,7 @@ export class InterfazJuego {
             switch (botonMenu.dataset.menu) {
                 case 'jugar':
                     this.#acciones.alElegirNivel?.(
-                        botonMenu.dataset.nivel ?? 'bosque',
+                        botonMenu.dataset.nivel ?? '',
                         this.#modoSeleccionado
                     );
                     break;
@@ -245,15 +269,6 @@ export class InterfazJuego {
 
         document.addEventListener('input', (evento) => {
             const entrada = evento.target;
-
-            if (entrada instanceof HTMLInputElement && entrada.id === 'sala-codigo-entrada') {
-                const limpio = normalizarCodigoSala(entrada.value).slice(0, 6);
-                if (entrada.value !== limpio) {
-                    entrada.value = limpio;
-                }
-                return;
-            }
-
             if (!(entrada instanceof HTMLInputElement) || !entrada.dataset.audio) {
                 return;
             }
@@ -265,16 +280,6 @@ export class InterfazJuego {
             this.#actualizarSalidaAudio(canal, porcentaje);
         }, { signal });
 
-        document.addEventListener('keydown', (evento) => {
-            if (evento.key !== 'Enter' || evento.target?.id !== 'sala-codigo-entrada') {
-                return;
-            }
-
-            evento.preventDefault();
-            this.#accionSala('unirse-codigo');
-        }, { signal });
-
-        // La pista desaparece con el primer toque en cualquier control.
         this.#contenedor?.addEventListener('pointerdown', () => {
             this.#ocultarPistaApuntado();
         }, { signal });
@@ -311,6 +316,7 @@ export class InterfazJuego {
         this.#renderizarMapas();
         this.#renderizarNivelesSala();
         this.#renderizarTextosSala();
+        this.#renderizarDificultad();
 
         if (this.#pantallaActual === 'mejoras') {
             this.#renderizarMejoras();
@@ -322,7 +328,6 @@ export class InterfazJuego {
         this.#reflejarSonido();
     }
 
-    /** Muestra la pista táctil de controles y la oculta a los 4 segundos. */
     mostrarPistaApuntado() {
         const pista = this.#elementos.pistaApuntado;
         if (!pista) {
@@ -410,12 +415,8 @@ export class InterfazJuego {
         }
     }
 
-    /**
-     * Marca el modo de juego elegido en el menú.
-     * @param {'supervivencia'|'duelo'} modo
-     */
     seleccionarModo(modo) {
-        this.#modoSeleccionado = modo === 'duelo' || modo === 'coop'
+        this.#modoSeleccionado = modo === 'duelo' || modo === 'coop' || modo === 'tutorial'
             ? modo
             : 'supervivencia';
 
@@ -424,6 +425,57 @@ export class InterfazJuego {
             boton.classList.toggle('activo', activo);
             boton.setAttribute('aria-pressed', String(activo));
         }
+    }
+
+    seleccionarApuntado(valor) {
+        this.#apuntado = valor === 'auto' ? 'auto' : 'manual';
+        for (const boton of document.querySelectorAll('[data-apuntado]')) {
+            const activo = boton.dataset.apuntado === this.#apuntado;
+            boton.classList.toggle('activo', activo);
+            boton.setAttribute('aria-pressed', String(activo));
+        }
+    }
+
+    seleccionarDificultad(valor) {
+        this.#dificultad = typeof valor === 'string' ? valor : 'normal';
+        this.#renderizarDificultad();
+    }
+
+    #renderizarDificultad() {
+        for (const boton of document.querySelectorAll('[data-dificultad]')) {
+            const activo = boton.dataset.dificultad === this.#dificultad;
+            boton.classList.toggle('activo', activo);
+            boton.setAttribute('aria-pressed', String(activo));
+        }
+
+        if (this.#elementosSala.dificultad) {
+            this.#elementosSala.dificultad.value = this.#dificultad;
+        }
+
+        if (this.#elementos.descripcionDificultad) {
+            this.#elementos.descripcionDificultad.textContent = this.#idioma.t(`dificultad.descripcion.${this.#dificultad}`);
+        }
+    }
+
+    mostrarPasoTutorial(paso) {
+        const { avisoTutorial, tituloTutorial, textoTutorial } = this.#elementos;
+        if (!avisoTutorial) {
+            return;
+        }
+        avisoTutorial.classList.toggle('oculto', !paso);
+        if (!paso) {
+            return;
+        }
+        if (tituloTutorial && tituloTutorial.textContent !== paso.titulo) {
+            tituloTutorial.textContent = paso.titulo;
+        }
+        if (textoTutorial && textoTutorial.textContent !== paso.texto) {
+            textoTutorial.textContent = paso.texto;
+        }
+    }
+
+    mostrarAvisoRed(visible) {
+        this.#elementos.avisoRed?.classList.toggle('oculto', !visible);
     }
 
     #nombreMapa(nivel) {
@@ -450,10 +502,6 @@ export class InterfazJuego {
         }
     }
 
-    /**
-     * Genera un botón por mapa disponible en el menú principal.
-     * @param {Array<{id: string, nombre?: string}>} niveles
-     */
     configurarMapas(niveles = []) {
         this.#niveles = Array.isArray(niveles)
             ? niveles.filter((nivel) => nivel && typeof nivel.id === 'string')
@@ -482,10 +530,6 @@ export class InterfazJuego {
         }
     }
 
-    /**
-     * Carga el selector de mapas de la sala online.
-     * @param {Array<{id: string, nombre?: string}>} niveles
-     */
     configurarNivelesSala(niveles = []) {
         this.#nivelesSala = Array.isArray(niveles)
             ? niveles.filter((nivel) => nivel && typeof nivel.id === 'string')
@@ -493,15 +537,10 @@ export class InterfazJuego {
         this.#renderizarNivelesSala();
     }
 
-    /** @returns {string} id del mapa elegido en la sala */
     nivelSalaSeleccionado() {
         return this.#elementosSala.nivel?.value ?? '';
     }
 
-    /**
-     * Refleja el estado de la sala online.
-     * @param {{estado?: string, rol?: string|null, oferta?: string, respuesta?: string, mensaje?: string, latencia?: number}} vista
-     */
     mostrarSala(vista = {}) {
         const estado = typeof vista.estado === 'string' ? vista.estado : 'inactiva';
         const rol = vista.rol === 'invitado' ? 'invitado' : 'host';
@@ -510,18 +549,14 @@ export class InterfazJuego {
         this.#vistaSala = { ...vista, estado, rol };
 
         if (elementos.codigo) {
-            elementos.codigo.textContent = typeof vista.codigo === 'string' && vista.codigo.length > 0
-                ? vista.codigo
-                : '------';
+            elementos.codigo.textContent = rol === 'host' && typeof vista.codigo === 'string' ? vista.codigo : '';
         }
 
-        if (elementos.oferta && typeof vista.oferta === 'string') {
-            elementos.oferta.value = vista.oferta;
+        if (elementos.codigoEntrada && rol === 'invitado' && vista.codigo && !elementos.codigoEntrada.value) {
+            elementos.codigoEntrada.value = vista.codigo;
         }
 
-        if (elementos.respuesta && typeof vista.respuesta === 'string') {
-            elementos.respuesta.value = vista.respuesta;
-        }
+        this.#renderizarInvitacion();
 
         this.#renderizarTextosSala();
         this.#mostrar('sala');
@@ -551,7 +586,10 @@ export class InterfazJuego {
             const latencia = Number.isFinite(vista.latencia) ? Math.round(vista.latencia) : 0;
             const visible = estado === 'conectada';
             elementos.latencia.classList.toggle('oculto', !visible);
-            elementos.latencia.textContent = this.#idioma.t('sala.ping', { ms: latencia });
+            const ping = this.#idioma.t('sala.ping', { ms: latencia });
+            elementos.latencia.textContent = vista.red === 'respaldo'
+                ? `${ping} · ${this.#idioma.t('sala.redRespaldo')}`
+                : ping;
         }
 
         if (elementos.mensaje) {
@@ -569,17 +607,17 @@ export class InterfazJuego {
         elementos.bloqueHost?.classList.toggle('oculto', rol !== 'host');
         elementos.bloqueInvitado?.classList.toggle('oculto', rol !== 'invitado');
         elementos.bloqueNivel?.classList.toggle('oculto', rol !== 'host');
+        elementos.bloqueDificultad?.classList.toggle('oculto', rol !== 'host');
 
         if (elementos.botonIniciar) {
             elementos.botonIniciar.disabled = !(estado === 'conectada' && rol === 'host');
         }
+
+        if (elementos.botonUnirse) {
+            elementos.botonUnirse.disabled = estado === 'conectando' || estado === 'conectada';
+        }
     }
 
-    /**
-     * Muestra u oculta el botón de reconexión en la pantalla de fin
-     * (cuando se pierde la conexión en plena partida).
-     * @param {boolean} visible
-     */
     mostrarReconectar(visible) {
         this.#elementosSala.botonReconectarFin?.classList.toggle('oculto', !visible);
         this.#elementosSala.botonReintentar?.classList.toggle('oculto', Boolean(visible));
@@ -590,26 +628,8 @@ export class InterfazJuego {
             case 'crear':
                 this.#acciones.alCrearSala?.();
                 break;
-            case 'unirse-codigo':
+            case 'unirse':
                 this.#acciones.alUnirseSala?.(this.#elementosSala.codigoEntrada?.value ?? '');
-                break;
-            case 'copiar-codigo':
-                this.#copiarTexto(this.#vistaSala?.codigo, this.#elementosSala.codigo);
-                break;
-            case 'copiar-link':
-                this.#copiarTexto(
-                    crearEnlaceSala(this.#vistaSala?.codigo ?? '', window.location.href),
-                    this.#elementosSala.codigo
-                );
-                break;
-            case 'crear-manual':
-                this.#acciones.alCrearSalaManual?.();
-                break;
-            case 'unirse-manual':
-                this.#acciones.alUnirseSalaManual?.(this.#elementosSala.ofertaEntrada?.value ?? '');
-                break;
-            case 'conectar':
-                this.#acciones.alConectarSala?.(this.#elementosSala.respuestaEntrada?.value ?? '');
                 break;
             case 'iniciar':
                 this.#acciones.alIniciarPartidaOnline?.();
@@ -620,56 +640,71 @@ export class InterfazJuego {
             case 'cancelar':
                 this.#acciones.alCancelarSala?.();
                 break;
-            case 'copiar-oferta':
-                this.#copiarCodigo(this.#elementosSala.oferta);
+            case 'copiar-codigo':
+                this.#copiar(this.#vistaSala?.codigo ?? '');
                 break;
-            case 'copiar-respuesta':
-                this.#copiarCodigo(this.#elementosSala.respuesta);
+            case 'copiar-enlace':
+                this.#copiar(this.#enlaceInvitacion());
+                break;
+            case 'compartir':
+                this.#compartir();
                 break;
             default:
                 break;
         }
     }
 
-    /**
-     * Copia el contenido de un textarea al portapapeles y lo confirma con un
-     * destello verde en el propio campo.
-     * @param {HTMLTextAreaElement|null|undefined} campo
-     */
-    #copiarCodigo(campo) {
-        if (!campo || !campo.value) {
-            return;
+    #renderizarInvitacion() {
+        const { qr, qrBloque, botonCompartir } = this.#elementosSala;
+        const vista = this.#vistaSala;
+        const enlace = vista?.rol === 'host' && vista.estado !== 'error' ? this.#enlaceInvitacion() : '';
+
+        if (enlace !== this.#qrDibujado) {
+            this.#qrDibujado = enlace;
+            const dibujado = enlace ? dibujarQr(qr, enlace) : false;
+            qrBloque?.classList.toggle('oculto', !dibujado);
         }
 
-        this.#copiarTexto(campo.value, campo);
+        botonCompartir?.classList.toggle('oculto', !enlace || typeof navigator.share !== 'function');
     }
 
-    /**
-     * Copia un texto al portapapeles y confirma con un destello en el elemento.
-     * @param {string|null|undefined} texto
-     * @param {HTMLElement|null|undefined} elemento
-     */
-    #copiarTexto(texto, elemento) {
-        if (!texto || !elemento) {
+    #compartir() {
+        const url = this.#enlaceInvitacion();
+        if (!url || typeof navigator.share !== 'function') {
+            this.#copiar(url);
             return;
         }
 
-        const confirmar = () => {
-            elemento.classList.add('copiado');
+        navigator.share({
+            title: 'Battle Tank',
+            text: this.#idioma.t('sala.host.textoInvitacion', { codigo: this.#vistaSala?.codigo ?? '' }),
+            url
+        }).catch(() => {});
+    }
+
+    #enlaceInvitacion() {
+        const codigo = this.#vistaSala?.codigo;
+        if (!codigo) {
+            return '';
+        }
+        const url = new URL(window.location.href);
+        url.search = '';
+        url.hash = '';
+        url.searchParams.set('unirse', codigo);
+        return url.toString();
+    }
+
+    #copiar(texto) {
+        const campo = this.#elementosSala.codigo;
+        if (!texto || !navigator.clipboard?.writeText) {
+            return;
+        }
+
+        navigator.clipboard.writeText(texto).then(() => {
+            campo?.classList.add('copiado');
             clearTimeout(this.#temporizadorCopia);
-            this.#temporizadorCopia = setTimeout(() => {
-                elemento.classList.remove('copiado');
-            }, 1600);
-        };
-
-        if (navigator.clipboard?.writeText) {
-            navigator.clipboard.writeText(texto).then(confirmar).catch(() => {
-                elemento.select?.();
-            });
-            return;
-        }
-
-        elemento.select?.();
+            this.#temporizadorCopia = setTimeout(() => campo?.classList.remove('copiado'), 1600);
+        }).catch(() => {});
     }
 
     mostrarMenu() {
@@ -680,10 +715,6 @@ export class InterfazJuego {
         this.#mostrar('pausa');
     }
 
-    /**
-     * @param {string} tituloClave clave i18n del título
-     * @param {{clave: string, params?: object}|string|null} resumen
-     */
     mostrarFin(tituloClave, resumen = null) {
         this.#fin = {
             tituloClave,
@@ -716,10 +747,6 @@ export class InterfazJuego {
         }
     }
 
-    /**
-     * Muestra las mejoras disponibles. Si no queda ninguna, ofrece continuar.
-     * @param {Array<{tipo: string, nivel: number, maximo: number, nombre?: string, descripcion?: string}>} opciones
-     */
     mostrarMejoras(opciones = []) {
         this.#opcionesMejoras = Array.isArray(opciones) ? opciones.filter(Boolean) : [];
         this.#renderizarMejoras();
@@ -748,10 +775,6 @@ export class InterfazJuego {
         this.#mostrar(null);
     }
 
-    /**
-     * Refleja los ajustes de audio en los controles del HUD.
-     * @param {{general?: number, musica?: number, efectos?: number, silenciado?: boolean}} ajustes
-     */
     actualizarAjustesAudio(ajustes = {}) {
         for (const entrada of this.#elementos.entradasAudio ?? []) {
             const canal = entrada.dataset.audio;
@@ -767,10 +790,6 @@ export class InterfazJuego {
         this.actualizarSonido(Boolean(ajustes.silenciado));
     }
 
-    /**
-     * Refleja el estado de silencio en el botón del HUD.
-     * @param {boolean} silenciado
-     */
     actualizarSonido(silenciado) {
         this.#silenciado = Boolean(silenciado);
         this.#reflejarSonido();
@@ -845,7 +864,6 @@ export class InterfazJuego {
         this.#contenedor?.classList.toggle('con-pantalla', Boolean(clave));
     }
 
-    /** Libera los listeners registrados. */
     destruir() {
         clearTimeout(this.#temporizadorPista);
         clearTimeout(this.#temporizadorCopia);

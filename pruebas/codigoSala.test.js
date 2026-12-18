@@ -1,65 +1,101 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    crearEnlaceSala,
+    LARGO_CODIGO,
     esCodigoSalaValido,
     generarCodigoSala,
-    normalizarCodigoSala,
-    LONGITUD_CODIGO_SALA
+    idPeerDeSala,
+    normalizarCodigoSala
 } from '../src/infraestructura/red/codigoSala.js';
+import { normalizarServidoresIce, obtenerServidoresIce, olvidarServidoresIce, SERVIDORES_STUN } from '../src/infraestructura/red/servidoresIce.js';
 
-test('generarCodigoSala produce un código válido de la longitud esperada', () => {
-    const valores = [0, 0.1, 0.25, 0.5, 0.75, 0.999];
-    let indice = 0;
-
-    const codigo = generarCodigoSala(() => valores[indice++ % valores.length]);
-
-    assert.equal(codigo.length, LONGITUD_CODIGO_SALA);
-    assert.equal(esCodigoSalaValido(codigo), true);
+test('los códigos generados son válidos y fáciles de dictar', () => {
+    for (let i = 0; i < 200; i++) {
+        const codigo = generarCodigoSala();
+        assert.equal(codigo.length, LARGO_CODIGO);
+        assert.ok(esCodigoSalaValido(codigo));
+        assert.doesNotMatch(codigo, /[01OI]/);
+    }
+    assert.equal(generarCodigoSala(() => 0.9999999), '99999');
 });
 
-test('generarCodigoSala es determinista con el azar inyectado', () => {
-    const azar = () => 0.5;
-    assert.equal(generarCodigoSala(azar), generarCodigoSala(azar));
-});
-
-test('generarCodigoSala tolera un azar inválido sin salirse del alfabeto', () => {
-    const codigo = generarCodigoSala(() => Number.NaN);
-    assert.equal(codigo.length, LONGITUD_CODIGO_SALA);
-    assert.equal(esCodigoSalaValido(codigo), true);
-});
-
-test('normalizarCodigoSala pasa a mayúsculas y saca espacios, guiones y guiones bajos', () => {
-    assert.equal(normalizarCodigoSala(' ab-cd_ef '), 'ABCDEF');
-    assert.equal(normalizarCodigoSala('tank 42'), 'TANK42');
+test('normalizar limpia espacios, guiones y minúsculas', () => {
+    assert.equal(normalizarCodigoSala(' ab-c d e '), 'ABCDE');
     assert.equal(normalizarCodigoSala(null), '');
-    assert.equal(normalizarCodigoSala(42), '');
+    assert.equal(esCodigoSalaValido('ABCD'), false);
+    assert.equal(esCodigoSalaValido('ABCD0'), false);
 });
 
-test('esCodigoSalaValido rechaza códigos ambiguos o de otra longitud', () => {
-    assert.equal(esCodigoSalaValido('ABCDEF'), true);
-    assert.equal(esCodigoSalaValido('TANK42'), true);
-    assert.equal(esCodigoSalaValido('ABCDE'), false);
-    assert.equal(esCodigoSalaValido('ABCDEFG'), false);
-    assert.equal(esCodigoSalaValido('ABCDE0'), false);
-    assert.equal(esCodigoSalaValido('ABCDEI'), false);
-    assert.equal(esCodigoSalaValido('ABCDEO'), false);
-    assert.equal(esCodigoSalaValido('abcdef'), false);
-    assert.equal(esCodigoSalaValido(''), false);
-    assert.equal(esCodigoSalaValido(null), false);
+test('el id del peer usa un prefijo propio del juego', () => {
+    assert.equal(idPeerDeSala('ABCDE'), 'battle-tank-sala-abcde');
 });
 
-test('crearEnlaceSala arma el link con el código y conserva la URL base', () => {
-    assert.equal(
-        crearEnlaceSala('TANK42', 'https://juego.example/index.html?x=1'),
-        'https://juego.example/index.html?x=1&sala=TANK42'
-    );
+test('los servidores ICE vienen de /api/ice o caen en STUN', async () => {
+    const turn = { urls: 'turn:ejemplo:3478', username: 'u', credential: 'c' };
+    const conTurn = await obtenerServidoresIce(async () => ({
+        ok: true,
+        json: async () => ({ iceServers: [turn, null, { urls: 5 }] })
+    }));
+    assert.deepEqual(conTurn, [turn]);
+
+    let pedidos = 0;
+    const recordado = await obtenerServidoresIce(async () => {
+        pedidos += 1;
+        return { ok: false };
+    });
+    assert.deepEqual(recordado, [turn]);
+    assert.equal(pedidos, 0);
+
+    olvidarServidoresIce();
+    const sinApi = await obtenerServidoresIce(async () => ({ ok: false }));
+    assert.deepEqual(sinApi, [...SERVIDORES_STUN]);
+
+    olvidarServidoresIce();
+    const caido = await obtenerServidoresIce(async () => {
+        throw new Error('sin red');
+    });
+    assert.deepEqual(caido, [...SERVIDORES_STUN]);
+
+    assert.deepEqual(normalizarServidoresIce(null), []);
 });
 
-test('crearEnlaceSala deja la URL intacta si el código no es válido', () => {
-    assert.equal(
-        crearEnlaceSala('malo', 'https://juego.example/index.html'),
-        'https://juego.example/index.html'
-    );
-    assert.equal(crearEnlaceSala('TANK42', 'no-es-una-url'), 'no-es-una-url');
+test('el 404 de /api/ice no reintenta y usa STUN directo', async () => {
+    olvidarServidoresIce();
+    let pedidos = 0;
+    const pedir = async () => {
+        pedidos += 1;
+        return { ok: false, status: 404 };
+    };
+
+    const primero = await obtenerServidoresIce(pedir);
+    const segundo = await obtenerServidoresIce(pedir);
+    const tercero = await obtenerServidoresIce(pedir);
+
+    assert.deepEqual(primero, [...SERVIDORES_STUN]);
+    assert.deepEqual(segundo, [...SERVIDORES_STUN]);
+    assert.deepEqual(tercero, [...SERVIDORES_STUN]);
+    assert.equal(pedidos, 1);
+    olvidarServidoresIce();
+});
+
+test('las llamadas simultáneas a /api/ice comparten una sola petición', async () => {
+    olvidarServidoresIce();
+    let pedidos = 0;
+    const pedir = async () => {
+        pedidos += 1;
+        await new Promise((resolver) => setTimeout(resolver, 5));
+        return { ok: false, status: 404 };
+    };
+
+    const resultados = await Promise.all([
+        obtenerServidoresIce(pedir),
+        obtenerServidoresIce(pedir),
+        obtenerServidoresIce(pedir)
+    ]);
+
+    assert.equal(pedidos, 1);
+    for (const resultado of resultados) {
+        assert.deepEqual(resultado, [...SERVIDORES_STUN]);
+    }
+    olvidarServidoresIce();
 });

@@ -1,19 +1,8 @@
 import { anguloHacia, diferenciaAngular, normalizarAngulo } from '../valor/angulos.js';
 import { Arma } from '../valor/arma.js';
 
-/** Segundos que dura la marca de impacto reciente usada por la IA. */
 export const DURACION_IMPACTO_RECIENTE = 1;
 
-/**
- * Entidad de dominio: Tanque.
- *
- * El casco y la torreta tienen ángulos independientes. El casco se mueve con
- * inercia (aceleración, desaceleración y fricción), mientras la torreta persigue
- * un punto del mundo fijado por el jugador.
- *
- * No depende de Phaser, del DOM ni de temporizadores globales: recibe dt en
- * segundos y un objeto de entrada. Eso permite probarlo de forma determinista.
- */
 export class Tanque {
     #x;
     #y;
@@ -105,13 +94,9 @@ export class Tanque {
     get segundosImpulsoVelocidad() {
         return this.#impulsoVelocidad ? this.#impulsoVelocidad.restante : 0;
     }
-    /** true durante un instante después de recibir daño efectivo. */
+
     get impactoReciente() { return this.#tiempoImpacto > 0; }
 
-    /**
-     * Activa un escudo temporal que anula el daño.
-     * @param {number} segundos
-     */
     activarEscudo(segundos = 2) {
         if (!Number.isFinite(segundos) || segundos <= 0) {
             return;
@@ -119,11 +104,6 @@ export class Tanque {
         this.#escudoRestante = Math.max(this.#escudoRestante, segundos);
     }
 
-    /**
-     * Aplica un impulso temporal de velocidad al movimiento.
-     * @param {number} factor
-     * @param {number} duracion segundos
-     */
     aplicarImpulsoVelocidad(factor = 1.5, duracion = 5) {
         if (!Number.isFinite(factor) || factor <= 1) {
             return;
@@ -134,11 +114,6 @@ export class Tanque {
         this.#impulsoVelocidad = { factor, restante: duracion };
     }
 
-    /**
-     * Recupera vida sin superar el máximo.
-     * @param {number} cantidad
-     * @returns {number} vida efectivamente recuperada
-     */
     curar(cantidad) {
         if (!Number.isFinite(cantidad) || cantidad <= 0 || this.#vidaActual <= 0) {
             return 0;
@@ -150,31 +125,6 @@ export class Tanque {
         return curada;
     }
 
-    /**
-     * Fija la vida al valor indicado (réplica de red) sin tocar posición,
-     * ángulos ni velocidad. No revive: con 0 el tanque queda destruido.
-     * @param {number} cantidad
-     * @returns {number} variación aplicada
-     */
-    ajustarVida(cantidad) {
-        if (!Number.isFinite(cantidad)) {
-            return 0;
-        }
-
-        const anterior = this.#vidaActual;
-        this.#vidaActual = Math.min(this.#vidaMaxima, Math.max(0, cantidad));
-
-        if (this.#vidaActual <= 0) {
-            this.#velocidad = 0;
-        }
-
-        return this.#vidaActual - anterior;
-    }
-
-    /**
-     * Copia un estado externo (réplica de red) sin simular física.
-     * @param {{x?: number, y?: number, anguloCasco?: number, anguloTorreta?: number, vidaActual?: number}} datos
-     */
     sincronizar(datos = {}) {
         const estado = datos && typeof datos === 'object' ? datos : {};
 
@@ -189,11 +139,6 @@ export class Tanque {
         this.#velocidad = 0;
     }
 
-    /**
-     * Devuelve el tanque a la vida completa en una posición (respawn).
-     * @param {number} x
-     * @param {number} y
-     */
     revivir(x, y) {
         this.reposicionar(x, y);
         this.#vidaActual = this.#vidaMaxima;
@@ -203,11 +148,6 @@ export class Tanque {
         this.#tiempoImpacto = 0;
     }
 
-    /**
-     * Aplica daño al tanque, descontando el blindaje.
-     * @param {number} cantidad
-     * @returns {boolean} true si este impacto lo destruyó
-     */
     recibirDanio(cantidad) {
         if (this.#escudoRestante > 0) {
             return false;
@@ -216,10 +156,9 @@ export class Tanque {
             return false;
         }
 
-        // El blindaje reduce el daño, pero nunca lo anula por completo.
         const efectivo = Math.max(1, cantidad - this.#blindaje);
         this.#vidaActual = Math.max(0, this.#vidaActual - efectivo);
-        // La IA usa esta marca para desviarse un instante tras recibir fuego.
+
         this.#tiempoImpacto = DURACION_IMPACTO_RECIENTE;
 
         if (this.#vidaActual === 0) {
@@ -230,12 +169,6 @@ export class Tanque {
         return false;
     }
 
-    /**
-     * Reubica el tanque (por ejemplo, tras resolver una colisión con un muro)
-     * respetando los límites del mundo.
-     * @param {number} x
-     * @param {number} y
-     */
     reposicionar(x, y) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) {
             return;
@@ -246,15 +179,10 @@ export class Tanque {
         this.#respetarLimites();
     }
 
-    /** Detiene el tanque de inmediato. */
     detener() {
         this.#velocidad = 0;
     }
 
-    /**
-     * Aumenta la velocidad máxima y la aceleración.
-     * @param {number} factor multiplicador positivo
-     */
     mejorarVelocidad(factor = 1.12) {
         if (!Number.isFinite(factor) || factor <= 0) {
             return;
@@ -263,10 +191,6 @@ export class Tanque {
         this.#aceleracion *= factor;
     }
 
-    /**
-     * Aumenta la reducción de daño.
-     * @param {number} cantidad
-     */
     mejorarBlindaje(cantidad = 5) {
         if (!Number.isFinite(cantidad) || cantidad <= 0) {
             return;
@@ -274,10 +198,6 @@ export class Tanque {
         this.#blindaje += cantidad;
     }
 
-    /**
-     * Fija el punto del mundo al que debe apuntar la torreta.
-     * La torreta lo persigue con velocidad angular limitada en cada actualización.
-     */
     apuntarA(x, y) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) {
             return;
@@ -285,12 +205,6 @@ export class Tanque {
         this.#objetivoMundo = { x, y };
     }
 
-    /**
-     * Avanza la simulación un paso de tiempo.
-     *
-     * El dt se limita a 0.1 s para evitar saltos grandes cuando la pestaña
-     * estuvo en segundo plano. Valores inválidos o no positivos se ignoran.
-     */
     actualizar(dt, entrada = {}) {
         if (!Number.isFinite(dt) || dt <= 0 || this.#vidaActual <= 0) {
             return;
@@ -311,7 +225,6 @@ export class Tanque {
         const direccional = direccion !== null && intensidad > 0;
 
         if (direccional) {
-            // La velocidad persigue el objetivo proporcional a la inclinación.
             const objetivo = this.#velocidadMaxima * intensidad;
             if (this.#velocidad < objetivo) {
                 this.#velocidad = Math.min(
@@ -344,7 +257,6 @@ export class Tanque {
         );
 
         if (direccional) {
-            // El casco gira hacia la dirección del joystick sin invertir marcha.
             const diferencia = diferenciaAngular(this.#anguloCasco, direccion);
             const pasoGiro = this.#giroCasco * paso;
             if (Math.abs(diferencia) <= pasoGiro) {
@@ -355,7 +267,6 @@ export class Tanque {
                 );
             }
         } else {
-            // El casco puede pivotar en el lugar, como un tanque real.
             let giro = 0;
             if (girarIzquierda && !girarDerecha) {
                 giro -= 1;
@@ -367,7 +278,6 @@ export class Tanque {
             );
         }
 
-        // Movimiento en el plano según la orientación del casco.
         const factorImpulso = this.#impulsoVelocidad ? this.#impulsoVelocidad.factor : 1;
         const radianes = (this.#anguloCasco * Math.PI) / 180;
         this.#x += Math.sin(radianes) * this.#velocidad * paso * factorImpulso;
@@ -375,13 +285,10 @@ export class Tanque {
 
         this.#respetarLimites();
 
-        // La torreta persigue el punto del mundo de forma independiente al casco.
         this.#actualizarTorreta(paso);
 
-        // El arma enfría su cooldown con el mismo paso de simulación.
         this.#arma.actualizar(paso);
 
-        // Temporizadores de escudo e impulso.
         if (this.#escudoRestante > 0) {
             this.#escudoRestante = Math.max(0, this.#escudoRestante - paso);
         }

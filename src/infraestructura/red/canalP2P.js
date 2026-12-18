@@ -1,133 +1,122 @@
-import {
-    codificarDescripcion,
-    decodificarDescripcion
-} from './senalizacion.js';
-import { parsearMensaje, serializarMensaje } from './protocoloRed.js';
-import { accionesActivas } from './sesionRed.js';
-import {
-    TIEMPO_MAXIMO_ICE_MS,
-    obtenerServidoresIce
-} from './configuracionIce.js';
-import {
-    ESPERA_RECUPERACION_MS,
-    decisionDesconexion
-} from './estadoConexion.js';
+import { TIPOS_MENSAJE, crearMensaje, parsearMensaje, serializarMensaje } from './protocoloRed.js';
+import { idPeerDeSala } from './codigoSala.js';
+import { obtenerServidoresIce } from './servidoresIce.js';
+import { ERRORES_CANAL, TIEMPOS_CANAL, errorCanal } from './erroresCanal.js';
+import { paginaOculta } from './visibilidadPagina.js';
 
-const NOMBRE_CANAL = 'battle-tank';
+export { ERRORES_CANAL, TIEMPOS_CANAL };
 
-/**
- * Canal de datos WebRTC entre dos jugadores.
- *
- * La señalización es manual (oferta/respuesta como texto copiable), así que
- * funciona sin depender de servidores externos. Como el intercambio es único,
- * no hay trickle ICE: el código se genera cuando el gathering terminó (o al
- * agotarse el tiempo máximo) para que el SDP viaje completo.
- *
- * STUN viene configurado por defecto; para NAT simétricas hay que inyectar un
- * TURN en `BATTLE_TANK_ICE_SERVERS` (ver `configuracionIce.js`).
- */
+const ESPERA_AVISO_LLENA = 400;
+
+function traducirErrorPeer(error) {
+    switch (error?.type) {
+        case 'unavailable-id':
+            return errorCanal(ERRORES_CANAL.CODIGO_OCUPADO);
+        case 'peer-unavailable':
+            return errorCanal(ERRORES_CANAL.SALA_INEXISTENTE);
+        case 'browser-incompatible':
+            return errorCanal(ERRORES_CANAL.SIN_P2P);
+        default:
+            return errorCanal(ERRORES_CANAL.SIN_SERVIDOR);
+    }
+}
+
+function crearPeerGlobal(id, opciones) {
+    if (!CanalP2P.disponible()) {
+        throw errorCanal(ERRORES_CANAL.SIN_P2P);
+    }
+    return new globalThis.Peer(id, opciones);
+}
+
 export class CanalP2P {
+    #crearPeer;
+    #obtenerIce;
+    #reloj;
+    #tiempos;
+    #peer;
     #conexion;
-    #canal;
     #acciones;
     #rol;
+    #codigo;
     #cerrado;
-    #temporizadorDesconexion;
-    #fabricaConexion;
+    #reconectando;
+    #finReconexion;
+    #ultimoDato;
+    #latido;
+    #reintento;
+    #remotoOculto;
+    #estabaOculto;
 
-    /**
-     * @param {{alConectar?: Function, alDesconectar?: Function, alRecibir?: Function}} acciones
-     * @param {{crearConexion?: (() => object)|null}} opciones
-     *   `crearConexion` permite inyectar una conexión falsa en las pruebas.
-     */
-    constructor(acciones = {}, { crearConexion = null } = {}) {
-        this.#conexion = null;
-        this.#canal = null;
+    constructor(acciones = {}, {
+        crearPeer = crearPeerGlobal,
+        obtenerIce = obtenerServidoresIce,
+        reloj = () => Date.now(),
+        tiempos = TIEMPOS_CANAL
+    } = {}) {
         this.#acciones = acciones && typeof acciones === 'object' ? acciones : {};
+        this.#crearPeer = crearPeer;
+        this.#obtenerIce = obtenerIce;
+        this.#reloj = reloj;
+        this.#tiempos = { ...TIEMPOS_CANAL, ...tiempos };
+        this.#peer = null;
+        this.#conexion = null;
         this.#rol = null;
+        this.#codigo = '';
         this.#cerrado = false;
-        this.#temporizadorDesconexion = null;
-        this.#fabricaConexion = typeof crearConexion === 'function' ? crearConexion : null;
+        this.#reconectando = false;
+        this.#finReconexion = 0;
+        this.#ultimoDato = 0;
+        this.#latido = null;
+        this.#reintento = null;
+        this.#remotoOculto = false;
+        this.#estabaOculto = false;
+    }
+
+    static disponible() {
+        return typeof globalThis.Peer === 'function' && typeof globalThis.RTCPeerConnection === 'function';
     }
 
     get conectado() {
-        return this.#canal?.readyState === 'open';
+        return Boolean(this.#conexion?.open);
+    }
+
+    get reconectando() {
+        return this.#reconectando;
     }
 
     get rol() {
         return this.#rol;
     }
 
-    /**
-     * Crea la oferta (lado host) y devuelve el código para compartir.
-     * @returns {Promise<string>}
-     */
-    async crearOferta() {
+    async abrirSala(codigo) {
         this.#rol = 'host';
+        this.#codigo = codigo;
         this.#cerrado = false;
-        this.#crearConexion();
-
-        this.#canal = this.#conexion.createDataChannel(NOMBRE_CANAL, { ordered: true });
-        this.#configurarCanal();
-
-        const oferta = await this.#conexion.createOffer();
-        await this.#conexion.setLocalDescription(oferta);
-        await this.#esperarIce();
-
-        return codificarDescripcion(this.#conexion.localDescription);
+        await this.#abrirPeer(idPeerDeSala(codigo));
+        this.#peer.on('connection', (conexion) => this.#aceptarConexion(conexion));
+        this.#iniciarLatido();
+        return codigo;
     }
 
-    /**
-     * Acepta la oferta (lado invitado) y devuelve el código de respuesta.
-     * @param {string} codigo
-     * @returns {Promise<string>}
-     */
-    async aceptarOferta(codigo) {
-        const oferta = decodificarDescripcion(codigo);
-        if (!oferta || oferta.type !== 'offer') {
-            throw new Error('Código de oferta inválido');
-        }
-
+    async unirse(codigo) {
         this.#rol = 'invitado';
+        this.#codigo = codigo;
         this.#cerrado = false;
-        this.#crearConexion();
-
-        this.#conexion.ondatachannel = (evento) => {
-            this.#canal = evento.channel;
-            this.#configurarCanal();
-        };
-
-        await this.#conexion.setRemoteDescription(oferta);
-        const respuesta = await this.#conexion.createAnswer();
-        await this.#conexion.setLocalDescription(respuesta);
-        await this.#esperarIce();
-
-        return codificarDescripcion(this.#conexion.localDescription);
+        await this.#abrirPeer(undefined);
+        await this.#conectarConAnfitrion(this.#tiempos.esperaConexion);
+        this.#iniciarLatido();
     }
 
-    /**
-     * Completa la conexión en el host con la respuesta del invitado.
-     * @param {string} codigo
-     * @returns {Promise<void>}
-     */
-    async aceptarRespuesta(codigo) {
-        if (!this.#conexion) {
-            throw new Error('No hay una oferta pendiente');
+    presionEnvio() {
+        const datos = this.#conexion?.dataChannel;
+        if (!this.#conexion?.open || !datos) {
+            return 0;
         }
 
-        const respuesta = decodificarDescripcion(codigo);
-        if (!respuesta || respuesta.type !== 'answer') {
-            throw new Error('Código de respuesta inválido');
-        }
-
-        await this.#conexion.setRemoteDescription(respuesta);
+        const cantidad = Number(datos.bufferedAmount);
+        return Number.isFinite(cantidad) && cantidad > 0 ? cantidad : 0;
     }
 
-    /**
-     * Envía un mensaje por el canal.
-     * @param {object} mensaje
-     * @returns {boolean} true si se envió
-     */
     enviar(mensaje) {
         if (!this.conectado) {
             return false;
@@ -139,144 +128,340 @@ export class CanalP2P {
         }
 
         try {
-            this.#canal.send(texto);
+            this.#conexion.send(texto);
             return true;
         } catch {
             return false;
         }
     }
 
-    /** Cierra la conexión sin avisar como desconexión. */
-    cerrar() {
-        this.#cerrado = true;
-        this.#cancelarEsperaDesconexion();
-
-        try {
-            this.#canal?.close();
-        } catch {
-            // El canal ya estaba cerrado.
-        }
-
-        try {
-            this.#conexion?.close();
-        } catch {
-            // La conexión ya estaba cerrada.
-        }
-
-        this.#canal = null;
-        this.#conexion = null;
-    }
-
-    #crearConexion() {
-        this.#conexion = this.#fabricaConexion
-            ? this.#fabricaConexion()
-            : new RTCPeerConnection({
-                iceServers: obtenerServidoresIce(),
-                iceCandidatePoolSize: 0
-            });
-
-        this.#conexion.addEventListener('connectionstatechange', () => {
-            this.#evaluarEstadoConexion();
-        });
-    }
-
-    /**
-     * Decide si el cambio de estado implica cerrar la sesión.
-     *
-     * `disconnected` suele recuperarse solo, así que se le da una ventana de
-     * gracia. Si vuelve a `connected` se cancela; si sigue caído al vencer el
-     * plazo (o el estado es `failed`/`closed`), se avisa la desconexión.
-     */
-    #evaluarEstadoConexion() {
-        const estado = this.#conexion?.connectionState;
-        const decision = decisionDesconexion(estado, false);
-
-        if (decision === 'nada') {
-            this.#cancelarEsperaDesconexion();
-            return;
-        }
-
-        if (decision === 'avisar') {
-            this.#cancelarEsperaDesconexion();
-            this.#avisarDesconexion();
-            return;
-        }
-
-        if (this.#temporizadorDesconexion) {
-            return;
-        }
-
-        this.#temporizadorDesconexion = setTimeout(() => {
-            this.#temporizadorDesconexion = null;
-            if (decisionDesconexion(this.#conexion?.connectionState, true) === 'avisar') {
-                this.#avisarDesconexion();
-            }
-        }, ESPERA_RECUPERACION_MS);
-    }
-
-    #cancelarEsperaDesconexion() {
-        if (this.#temporizadorDesconexion) {
-            clearTimeout(this.#temporizadorDesconexion);
-            this.#temporizadorDesconexion = null;
-        }
-    }
-
-    #configurarCanal() {
-        if (!this.#canal) {
-            return;
-        }
-
-        this.#canal.addEventListener('open', () => {
-            accionesActivas(this.#acciones)?.alConectar?.();
-        });
-
-        this.#canal.addEventListener('close', () => {
-            this.#avisarDesconexion();
-        });
-
-        this.#canal.addEventListener('message', (evento) => {
-            const mensaje = parsearMensaje(evento.data);
-            if (mensaje) {
-                accionesActivas(this.#acciones)?.alRecibir?.(mensaje);
-            }
-        });
-    }
-
-    #avisarDesconexion() {
+    revisar() {
         if (this.#cerrado) {
             return;
         }
 
-        this.#cerrado = true;
-        accionesActivas(this.#acciones)?.alDesconectar?.();
+        const ahora = this.#reloj();
+        const oculto = paginaOculta();
+
+        if (oculto) {
+            this.#estabaOculto = true;
+            this.#ultimoDato = ahora;
+            if (this.#reconectando) {
+                this.#finReconexion = ahora + this.#tiempos.limiteReconexion;
+            }
+            if (this.#conexion?.open) {
+                this.enviar(crearMensaje(TIPOS_MENSAJE.PING, { t: ahora, oculto: true }));
+            }
+            return;
+        }
+
+        if (this.#estabaOculto) {
+            this.#estabaOculto = false;
+            this.#ultimoDato = ahora;
+            if (this.#reconectando) {
+                this.#finReconexion = ahora + this.#tiempos.limiteReconexion;
+            }
+            if (this.#conexion?.open) {
+                this.enviar(crearMensaje(TIPOS_MENSAJE.PING, { t: ahora, oculto: false }));
+            }
+            return;
+        }
+
+        if (this.#reconectando) {
+            if (ahora >= this.#finReconexion) {
+                this.#rendirse();
+            }
+            return;
+        }
+
+        if (!this.#conexion?.open) {
+            return;
+        }
+
+        if (!this.#remotoOculto && ahora - this.#ultimoDato > this.#tiempos.silencioMaximo) {
+            const perdida = this.#conexion;
+            this.#perderConexion(perdida);
+            this.#cerrarConexion(perdida);
+            return;
+        }
+
+        this.enviar(crearMensaje(TIPOS_MENSAJE.PING, { t: ahora, oculto: false }));
     }
 
-    #esperarIce() {
-        return new Promise((resolver) => {
-            if (!this.#conexion || this.#conexion.iceGatheringState === 'complete') {
+    soltar() {
+        this.#reconectando = false;
+        clearTimeout(this.#reintento);
+        const conexion = this.#conexion;
+        this.#conexion = null;
+        this.#cerrarConexion(conexion);
+    }
+
+    cerrar() {
+        this.#cerrado = true;
+        this.#reconectando = false;
+        clearInterval(this.#latido);
+        clearTimeout(this.#reintento);
+        const conexion = this.#conexion;
+        this.#conexion = null;
+        this.#cerrarConexion(conexion);
+
+        try {
+            this.#peer?.destroy();
+        } catch {
+            this.#peer = null;
+        }
+        this.#peer = null;
+    }
+
+    async #abrirPeer(id) {
+        const iceServers = await this.#obtenerIce();
+        const anterior = this.#peer;
+        this.#peer = null;
+        try {
+            anterior?.destroy();
+        } catch {
+            this.#peer = null;
+        }
+
+        let peer;
+        try {
+            peer = this.#crearPeer(id, { debug: 0, config: { iceServers } });
+        } catch {
+            throw errorCanal(ERRORES_CANAL.SIN_P2P);
+        }
+        this.#peer = peer;
+
+        await new Promise((resolver, rechazar) => {
+            const alFallar = (error) => rechazar(traducirErrorPeer(error));
+            peer.once('open', () => {
+                peer.off('error', alFallar);
                 resolver();
+            });
+            peer.once('error', alFallar);
+        });
+
+        peer.on('error', () => {});
+        peer.on('disconnected', () => {
+            if (this.#cerrado || this.#peer !== peer) {
                 return;
             }
+            try {
+                peer.reconnect();
+            } catch {
+                this.#peer = peer;
+            }
+        });
+    }
 
-            const alCambiar = () => {
-                if (this.#conexion?.iceGatheringState === 'complete') {
-                    clearTimeout(temporizador);
-                    this.#conexion.removeEventListener('icegatheringstatechange', alCambiar);
-                    resolver();
+    #conectarConAnfitrion(espera) {
+        const peer = this.#peer;
+        const conexion = peer.connect(idPeerDeSala(this.#codigo), {
+            reliable: true,
+            serialization: 'raw'
+        });
+
+        return new Promise((resolver, rechazar) => {
+            let terminado = false;
+            let temporizador = null;
+
+            const alFallar = (error) => terminar(traducirErrorPeer(error));
+            const terminar = (error) => {
+                if (terminado) {
+                    return;
                 }
+                terminado = true;
+                clearTimeout(temporizador);
+                peer.off('error', alFallar);
+                if (!error) {
+                    resolver();
+                    return;
+                }
+                if (this.#conexion === conexion) {
+                    this.#conexion = null;
+                }
+                this.#cerrarConexion(conexion);
+                rechazar(error);
             };
 
-            const temporizador = setTimeout(() => {
-                this.#conexion?.removeEventListener('icegatheringstatechange', alCambiar);
-                // Sin trickle no hay forma de mandar los candidatos que lleguen
-                // después: avisamos para que se pueda regenerar el código.
-                console.warn(
-                    'ICE no terminó de reunir candidatos a tiempo; la conexión puede fallar. Regenerá el código e intentá de nuevo.'
-                );
-                resolver();
-            }, TIEMPO_MAXIMO_ICE_MS);
-
-            this.#conexion.addEventListener('icegatheringstatechange', alCambiar);
+            temporizador = setTimeout(() => terminar(errorCanal(ERRORES_CANAL.SIN_RUTA)), espera);
+            peer.on('error', alFallar);
+            conexion.once('open', () => terminar(null));
+            this.#vincularConexion(conexion);
         });
+    }
+
+    #aceptarConexion(conexion) {
+        if (this.#cerrado) {
+            this.#rechazarConexion(conexion);
+            return;
+        }
+
+        const anterior = this.#conexion;
+        if (anterior && anterior !== conexion && !this.#puedeReemplazar(anterior, conexion)) {
+            this.#rechazarConexion(conexion);
+            return;
+        }
+
+        if (anterior && anterior !== conexion) {
+            this.#conexion = null;
+            this.#cerrarConexion(anterior);
+        }
+
+        this.#vincularConexion(conexion);
+    }
+
+    #rechazarConexion(conexion) {
+        conexion.once('open', () => {
+            try {
+                conexion.send(serializarMensaje(crearMensaje(TIPOS_MENSAJE.SALA_LLENA)));
+            } catch {
+                conexion.close();
+                return;
+            }
+            setTimeout(() => conexion.close(), ESPERA_AVISO_LLENA);
+        });
+    }
+
+    #puedeReemplazar(anterior, nueva) {
+        if (!this.#conexionViva(anterior)) {
+            return true;
+        }
+        return Boolean(nueva?.peer) && nueva.peer === anterior.peer;
+    }
+
+    #conexionViva(conexion) {
+        if (!conexion?.open) {
+            return false;
+        }
+
+        if ('peerConnection' in conexion && !conexion.peerConnection) {
+            return false;
+        }
+        const rtc = conexion.peerConnection;
+        const estadoRtc = rtc?.connectionState ?? rtc?.iceConnectionState;
+        if (estadoRtc === 'failed' || estadoRtc === 'closed' || estadoRtc === 'disconnected') {
+            return false;
+        }
+
+        const datos = conexion.dataChannel;
+        if (datos?.readyState && datos.readyState !== 'open') {
+            return false;
+        }
+
+        const ahora = this.#reloj();
+        return !(this.#ultimoDato > 0 && ahora - this.#ultimoDato > this.#tiempos.silencioMaximo);
+    }
+
+    #vincularConexion(conexion) {
+        this.#conexion = conexion;
+        this.#remotoOculto = false;
+
+        conexion.on('open', () => {
+            if (this.#conexion !== conexion || this.#cerrado) {
+                return;
+            }
+            this.#ultimoDato = this.#reloj();
+            this.#reconectando = false;
+            clearTimeout(this.#reintento);
+            this.#vigilarRuta(conexion);
+            this.#acciones.alConectar?.();
+        });
+
+        conexion.on('data', (datos) => {
+            if (this.#conexion !== conexion) {
+                return;
+            }
+            this.#ultimoDato = this.#reloj();
+            const mensaje = parsearMensaje(typeof datos === 'string' ? datos : String(datos));
+            if (!mensaje) {
+                return;
+            }
+            if (mensaje.tipo === TIPOS_MENSAJE.PING && typeof mensaje.oculto === 'boolean') {
+                this.#remotoOculto = mensaje.oculto;
+            }
+            if (mensaje.tipo === TIPOS_MENSAJE.SALA_LLENA) {
+                this.cerrar();
+                this.#acciones.alRechazado?.();
+                return;
+            }
+            this.#acciones.alRecibir?.(mensaje);
+        });
+
+        conexion.on('close', () => this.#perderConexion(conexion));
+        conexion.on('error', () => this.#perderConexion(conexion));
+    }
+
+    #vigilarRuta(conexion) {
+        const rtc = conexion.peerConnection;
+        rtc?.addEventListener?.('iceconnectionstatechange', () => {
+            if (rtc.iceConnectionState === 'failed' || rtc.iceConnectionState === 'closed') {
+                this.#perderConexion(conexion);
+                this.#cerrarConexion(conexion);
+            }
+        });
+    }
+
+    #perderConexion(conexion) {
+        if (this.#cerrado || !conexion || conexion !== this.#conexion) {
+            return;
+        }
+
+        this.#conexion = null;
+        this.#remotoOculto = false;
+
+        if (!this.#reconectando) {
+            this.#reconectando = true;
+            this.#finReconexion = this.#reloj() + this.#tiempos.limiteReconexion;
+            this.#acciones.alReconectando?.();
+        }
+
+        if (this.#rol === 'invitado') {
+            this.#programarReintento();
+        }
+    }
+
+    #programarReintento() {
+        clearTimeout(this.#reintento);
+        this.#reintento = setTimeout(() => this.#reintentar(), this.#tiempos.pausaReintento);
+    }
+
+    async #reintentar() {
+        if (this.#cerrado || !this.#reconectando) {
+            return;
+        }
+
+        try {
+            if (!this.#peer || this.#peer.destroyed) {
+                await this.#abrirPeer(undefined);
+            } else if (this.#peer.disconnected) {
+                this.#peer.reconnect();
+            }
+            await this.#conectarConAnfitrion(this.#tiempos.esperaReintento);
+        } catch {
+            if (!this.#cerrado && this.#reconectando) {
+                this.#programarReintento();
+            }
+        }
+    }
+
+    #rendirse() {
+        this.#reconectando = false;
+        this.#cerrado = true;
+        clearInterval(this.#latido);
+        clearTimeout(this.#reintento);
+        this.#acciones.alDesconectar?.();
+    }
+
+    #iniciarLatido() {
+        clearInterval(this.#latido);
+        this.#latido = setInterval(() => this.revisar(), this.#tiempos.latido);
+    }
+
+    #cerrarConexion(conexion) {
+        try {
+            conexion?.close();
+        } catch {
+            return;
+        }
     }
 }

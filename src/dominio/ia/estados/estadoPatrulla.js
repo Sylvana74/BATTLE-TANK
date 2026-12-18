@@ -1,13 +1,6 @@
 import { EstadoEnemigo } from './estadoEnemigo.js';
 import { UMBRAL_LLEGADA } from '../constantesIA.js';
 
-/**
- * Patrulla: recorre puntos fijos alrededor de su origen.
- *
- * El recorrido es determinista (diamante alrededor del spawn) y salta los
- * puntos bloqueados por muros, así nunca se mueve al azar ni se traba contra
- * un obstáculo.
- */
 export class EstadoPatrulla extends EstadoEnemigo {
     get nombre() {
         return 'patrulla';

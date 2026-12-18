@@ -35,7 +35,7 @@ test('completarSpawns conserva las definiciones originales', () => {
     });
 
     assert.deepEqual(resultado, [{ x: 10, y: 20, angulo: 90 }]);
-    // No muta la entrada.
+
     assert.deepEqual(originales, [{ x: 10, y: 20, angulo: 90 }]);
 });
 
@@ -43,7 +43,7 @@ test('completarSpawns usa el pool del nivel sin repetir puntos', () => {
     const pool = [
         { x: 10, y: 20 },
         { x: 30, y: 40 },
-        { x: 30, y: 40 }, // repetido
+        { x: 30, y: 40 },
         { x: 50, y: 60 }
     ];
 

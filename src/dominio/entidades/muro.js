@@ -1,13 +1,3 @@
-/**
- * Entidad de dominio: Muro.
- *
- * Obstáculo circular con vida propia. Cada impacto le resta vida y, al llegar
- * a cero, queda inactivo para que la presentación lo retire del mundo.
- *
- * Puede ser indestructible (por ejemplo, el tronco de un árbol grande): en ese
- * caso sigue bloqueando pero las balas no lo dañan.
- * No depende de Phaser ni del DOM.
- */
 export class Muro {
     #x;
     #y;
@@ -48,11 +38,6 @@ export class Muro {
         return this.#vidaMaxima > 0 ? this.#vidaActual / this.#vidaMaxima : 0;
     }
 
-    /**
-     * Aplica daño al muro.
-     * @param {number} cantidad
-     * @returns {boolean} true si este impacto lo destruyó
-     */
     recibirDanio(cantidad) {
         if (!this.#activo || !this.#destruible || !Number.isFinite(cantidad) || cantidad <= 0) {
             return false;
@@ -68,10 +53,6 @@ export class Muro {
         return false;
     }
 
-    /**
-     * Sincroniza el estado activo con el que llega de otro cliente.
-     * @param {boolean} activo
-     */
     sincronizarActivo(activo) {
         this.#activo = Boolean(activo);
     }

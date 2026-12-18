@@ -8,13 +8,6 @@ const ACCIONES_VALIDAS = new Set([
     'disparar'
 ]);
 
-/**
- * Adaptador de entrada táctil por botones en pantalla.
- *
- * Usa Pointer Events para funcionar igual con dedo, mouse o lápiz. Cada botón
- * captura su propio puntero, así se pueden mantener dos botones a la vez sin
- * que uno cancele al otro.
- */
 export class EntradaTactil extends PuertoEntrada {
     #estado;
     #controladorEventos;
@@ -44,7 +37,6 @@ export class EntradaTactil extends PuertoEntrada {
                     try {
                         boton.setPointerCapture(evento.pointerId);
                     } catch {
-                        // Si el puntero ya no está activo, seguimos igual.
                     }
                 }
             };
@@ -64,7 +56,6 @@ export class EntradaTactil extends PuertoEntrada {
             }, { signal });
         });
 
-        // Si la ventana pierde el foco, liberamos todos los botones.
         window.addEventListener('blur', () => this.#reiniciar(), { signal });
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {

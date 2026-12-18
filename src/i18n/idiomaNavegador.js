@@ -12,7 +12,6 @@ function obtenerDocumento() {
     return typeof document !== 'undefined' ? document : null;
 }
 
-/** Servicio de idioma único para la aplicación en el navegador. */
 export const idiomaApp = crearServicioIdioma({
     almacenamiento: obtenerAlmacenamiento(),
     documento: obtenerDocumento()

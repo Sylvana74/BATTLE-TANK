@@ -1,8 +1,11 @@
 import { ControladorPartida } from '../controladores/controladorPartida.js';
 import { InterfazJuego } from './interfazJuego.js';
 import { AudioJuego } from '../../infraestructura/adaptadores/audioJuego.js';
-import { obtenerSalaOnline } from '../../infraestructura/red/salaSesion.js';
-import { esCodigoSalaValido, normalizarCodigoSala } from '../../infraestructura/red/codigoSala.js';
+import { ESTADOS_SALA, obtenerSalaOnline } from '../../infraestructura/red/salaSesion.js';
+import { esCampoDeTexto } from '../../infraestructura/adaptadores/campoTexto.js';
+import { guardarDificultad, leerDificultadGuardada } from '../../infraestructura/adaptadores/preferenciaDificultad.js';
+import { guardarApuntado, leerApuntadoGuardado } from '../../infraestructura/adaptadores/preferenciaApuntado.js';
+import { esDificultadValida } from '../../dominio/servicios/dificultad.js';
 import { cerrarSesion } from '../../infraestructura/red/sesionRed.js';
 import { TEXTURAS_TILES } from '../datos/texturas.js';
 import { idiomaApp } from '../../i18n/idiomaNavegador.js';
@@ -29,21 +32,13 @@ const DURACION_ENTRADA_AVISO_MS = 220;
 const DURACION_SALIDA_AVISO_MS = 420;
 const DURACION_RESALTADO_SIN_MUNICION = 0.3;
 
-/** @param {string|null|undefined} valor @returns {'supervivencia'|'duelo'|'coop'|'online-host'|'online-invitado'} */
 function normalizarModo(valor) {
-    if (valor === 'duelo' || valor === 'coop' || valor === 'online-host' || valor === 'online-invitado') {
+    if (valor === 'duelo' || valor === 'coop' || valor === 'tutorial' || valor === 'online-host' || valor === 'online-invitado') {
         return valor;
     }
     return 'supervivencia';
 }
 
-/**
- * Escena principal del juego.
- *
- * Carga el nivel, dibuja el terreno y el HUD, y conecta la partida con las
- * pantallas HTML (menú, pausa, mejoras y fin). La escena puede reiniciarse sin
- * recargar la página: el menú vuelve a mostrarse con un `scene.restart`.
- */
 export class EscenaJuego extends Phaser.Scene {
     #controlador;
     #interfaz;
@@ -55,7 +50,9 @@ export class EscenaJuego extends Phaser.Scene {
     #sala;
     #salaAbierta;
     #rolSala;
-    #codigoSalaInicial;
+    #codigoInvitacion;
+    #dificultad;
+    #apuntado;
     #textoHud;
     #textoHudAnterior;
     #textoVida;
@@ -103,7 +100,9 @@ export class EscenaJuego extends Phaser.Scene {
         this.#sala = null;
         this.#salaAbierta = false;
         this.#rolSala = 'host';
-        this.#codigoSalaInicial = null;
+        this.#codigoInvitacion = '';
+        this.#dificultad = leerDificultadGuardada();
+        this.#apuntado = leerApuntadoGuardado();
         this.#textoHud = null;
         this.#textoHudAnterior = '';
         this.#textoVida = null;
@@ -153,28 +152,24 @@ export class EscenaJuego extends Phaser.Scene {
         this.#iniciarDirecto = Boolean(datos.iniciar) ||
             (!tieneDatos && parametros.has('nivel'));
         this.#salaAbierta = Boolean(datos.salaAbierta);
+        const dificultadUrl = tieneDatos ? null : parametros.get('dificultad');
+        if (esDificultadValida(datos.dificultad)) {
+            this.#dificultad = datos.dificultad;
+        } else if (esDificultadValida(dificultadUrl)) {
+            this.#dificultad = dificultadUrl;
+        }
 
-        // Atajo de demostración: ?sala=host o ?sala=invitado abre la sala directo.
-        // ?sala=CODIGO (6 letras) entra como invitado con el código cargado.
+        this.#codigoInvitacion = tieneDatos ? '' : (parametros.get('unirse') ?? '');
         const salaParam = parametros.get('sala');
-        if (!tieneDatos && (salaParam === 'host' || salaParam === 'invitado')) {
+        if (!tieneDatos && (salaParam === 'host' || salaParam === 'invitado' || this.#codigoInvitacion)) {
             this.#salaAbierta = true;
-            this.#modoSolicitado = salaParam === 'invitado' ? 'online-invitado' : 'online-host';
-        } else if (!tieneDatos && salaParam) {
-            const codigo = normalizarCodigoSala(salaParam);
-            if (esCodigoSalaValido(codigo)) {
-                this.#salaAbierta = true;
-                this.#modoSolicitado = 'online-invitado';
-                this.#codigoSalaInicial = codigo;
-            }
+            this.#modoSolicitado = salaParam === 'host' ? 'online-host' : 'online-invitado';
         }
 
         this.#controladorAtajos = new AbortController();
     }
 
     preload() {
-        // Todo el catálogo de tiles y props del escenario. La ciudad es una
-        // spritesheet de 16x16, así que se carga aparte.
         for (const [clave, ruta] of Object.entries(TEXTURAS_TILES)) {
             if (clave === 'ciudad') {
                 continue;
@@ -213,7 +208,6 @@ export class EscenaJuego extends Phaser.Scene {
 
         this.load.json('niveles', 'src/presentacion/datos/niveles.json');
 
-        // Samples reales: música en bucle y efectos del juego.
         this.load.audio('musicaFondo', 'assets/audio/musica/banda-sonora.mp3');
         this.load.audio('disparo', 'assets/audio/sfx/disparo-canon.mp3');
         this.load.audio('explosion', 'assets/audio/sfx/explosion-tanque.mp3');
@@ -241,7 +235,8 @@ export class EscenaJuego extends Phaser.Scene {
             this.#nivel,
             this.#audio,
             this.#modoSolicitado,
-            { redDiferida: this.#salaAbierta && !this.#iniciarDirecto }
+            this.#dificultad,
+            { apuntado: this.#apuntado }
         );
         this.#controlador.iniciar();
 
@@ -259,12 +254,8 @@ export class EscenaJuego extends Phaser.Scene {
 
         if (this.#salaAbierta) {
             this.#abrirSala(this.#modoSolicitado);
-            if (this.#codigoSalaInicial) {
-                this.#sala?.unirseConCodigo(this.#codigoSalaInicial);
-            }
         }
 
-        // Solo con ?depurar=1: permite inspeccionar la partida desde la consola.
         if (parametros.has('depurar')) {
             this.controladorPartida = this.#controlador;
         }
@@ -276,6 +267,25 @@ export class EscenaJuego extends Phaser.Scene {
         }
 
         this.events.once('shutdown', () => this.#limpiar());
+    }
+
+    #actualizarPasoTutorial() {
+        const resumen = this.#controlador.obtenerResumen();
+        if (resumen.modo !== 'tutorial' || this.#controlador.estadoJuego !== 'jugando') {
+            this.#interfaz?.mostrarPasoTutorial(null);
+            return;
+        }
+
+        const hud = resumen.modoHud ?? {};
+        const dispositivo = this.#esDispositivoTactil() ? 'tactil' : 'pc';
+        const apuntado = this.#apuntado === 'auto' ? 'auto' : 'manual';
+        const clave = hud.etapa === 'disparar'
+            ? `tutorial.pasos.disparar.${dispositivo}.${apuntado}`
+            : `tutorial.pasos.${hud.etapa}.${dispositivo}`;
+        this.#interfaz?.mostrarPasoTutorial({
+            titulo: this.#idioma.t('tutorial.paso', { paso: hud.paso, total: hud.totalPasos }),
+            texto: this.#idioma.t(clave, { restantes: hud.blancosRestantes })
+        });
     }
 
     #esDispositivoTactil() {
@@ -296,7 +306,9 @@ export class EscenaJuego extends Phaser.Scene {
         this.#actualizarRadar(dt);
         this.#actualizarResaltadoSinMunicion(dt);
         this.#actualizarHud();
+        this.#actualizarPasoTutorial();
         this.#sincronizarPantallas();
+        this.#interfaz?.mostrarAvisoRed(this.#controlador.reconectando && this.#controlador.estadoJuego !== 'menu');
     }
 
     #elegirNivel(parametros) {
@@ -329,11 +341,6 @@ export class EscenaJuego extends Phaser.Scene {
         grilla.strokeRect(0, 0, ANCHO_MUNDO, ALTO_MUNDO);
     }
 
-    /**
-     * Dibuja el terreno del nivel: un fondo base repetido y encima las zonas
-     * de tiles definidas en niveles.json (caminos, variantes, parches).
-     * @param {object|null} nivel
-     */
     #crearMapa(nivel) {
         const mapa = nivel?.mapa ?? {};
         const sueloBase = typeof mapa.sueloBase === 'string'
@@ -371,8 +378,6 @@ export class EscenaJuego extends Phaser.Scene {
                 ? zona.escala
                 : (zona.textura === 'ciudad' ? 4 : 1);
 
-            // Zonas grandes: un solo tileSprite repetido en vez de cientos de
-            // imágenes (importante para el rendimiento en Android).
             if (ancho * alto >= 16) {
                 const capa = this.add
                     .tileSprite(
@@ -404,10 +409,6 @@ export class EscenaJuego extends Phaser.Scene {
         }
     }
 
-    /**
-     * Dibuja props sin colisión (arbustos, derrames, vías, alambres).
-     * @param {object|null} nivel
-     */
     #crearDecoraciones(nivel) {
         const decoraciones = Array.isArray(nivel?.decoraciones)
             ? nivel.decoraciones
@@ -553,11 +554,6 @@ export class EscenaJuego extends Phaser.Scene {
         this.#actualizarHud();
     }
 
-    /**
-     * Reacomoda el HUD al tamaño real del canvas (pantalla completa, horizontal
-     * o vertical). En móvil/apaisado usa el HUD compacto de dos líneas y oculta
-     * la ayuda; en escritorio conserva la barra de vida y el formato original.
-     */
     #ajustarDisposicion() {
         const ancho = this.scale.width;
         const alto = this.scale.height;
@@ -623,7 +619,6 @@ export class EscenaJuego extends Phaser.Scene {
             this.#ayuda.setVisible(!compacto && ancho > 900 && !this.#esDispositivoTactil());
         }
 
-        // Fuerza a redibujar barra y textos con el formato nuevo.
         this.#porcentajeVidaAnterior = -1;
         this.#textoVidaAnterior = '';
         this.#textoHudAnterior = '';
@@ -692,8 +687,6 @@ export class EscenaJuego extends Phaser.Scene {
             this.#controlador.apuntarA(puntero.x, puntero.y);
         };
 
-        // El toque sobre el indicador de vida/munición pide la recarga manual
-        // en lugar de mover la torreta.
         this.#alPulsarPuntero = (puntero) => {
             if (this.#tocarZonaHud(puntero)) {
                 this.#controlador.solicitarRecargaManual?.();
@@ -701,8 +694,6 @@ export class EscenaJuego extends Phaser.Scene {
             }
             this.#controlador.apuntarA(puntero.x, puntero.y);
 
-            // En escritorio el clic izquierdo también dispara; en táctil el
-            // disparo es del joystick derecho.
             if (this.#esPunteroDeMouse(puntero)) {
                 this.#controlador.presionarDisparoPuntero?.();
             }
@@ -721,13 +712,6 @@ export class EscenaJuego extends Phaser.Scene {
         });
     }
 
-    /**
-     * Distingue el mouse del dedo/lápiz para no disparar con un toque suelto
-     * en móvil. Si el navegador no informa el tipo, asume mouse salvo que el
-     * puntero venga marcado como táctil.
-     * @param {object} puntero
-     * @returns {boolean}
-     */
     #esPunteroDeMouse(puntero) {
         const tipo = puntero?.event?.pointerType ?? puntero?.pointerType;
         if (typeof tipo === 'string') {
@@ -736,11 +720,6 @@ export class EscenaJuego extends Phaser.Scene {
         return puntero?.wasTouch !== true;
     }
 
-    /**
-     * true si el puntero cae sobre el indicador de vida/munición del HUD.
-     * @param {{x: number, y: number}} puntero coordenadas de pantalla
-     * @returns {boolean}
-     */
     #tocarZonaHud(puntero) {
         const vida = this.#textoVida;
         if (!vida || !puntero) {
@@ -763,7 +742,6 @@ export class EscenaJuego extends Phaser.Scene {
             return false;
         }
 
-        // En escritorio la munición vive en la segunda línea del HUD.
         const hud = this.#textoHud.getBounds();
         const lineas = Math.max(1, String(this.#textoHud.text ?? '').split('\n').length);
         const altoLinea = hud.height / lineas;
@@ -782,11 +760,17 @@ export class EscenaJuego extends Phaser.Scene {
         this.#interfaz = new InterfazJuego({
             alElegirNivel: (id, modo) => this.#iniciarNivel(id, modo),
             alElegirModoOnline: (modo) => this.#abrirSala(modo),
-            alCrearSala: () => this.#sala?.crearSalaConCodigo(),
-            alUnirseSala: (codigo) => this.#sala?.unirseConCodigo(codigo),
-            alCrearSalaManual: () => this.#sala?.crearSala(),
-            alUnirseSalaManual: (codigo) => this.#sala?.unirse(codigo),
-            alConectarSala: (codigo) => this.#sala?.conectar(codigo),
+            alElegirDificultad: (valor) => {
+                this.#dificultad = guardarDificultad(valor);
+                this.#interfaz?.seleccionarDificultad(this.#dificultad);
+            },
+            alElegirApuntado: (valor) => {
+                this.#apuntado = guardarApuntado(valor);
+                this.#controlador?.cambiarModoApuntado(this.#apuntado);
+                this.#interfaz?.seleccionarApuntado(this.#apuntado);
+            },
+            alCrearSala: () => this.#sala?.crearSala(),
+            alUnirseSala: (codigo) => this.#sala?.unirse(codigo),
             alIniciarPartidaOnline: () => this.#iniciarPartidaOnline(),
             alReconectarSala: () => this.#sala?.reconectar(),
             alCancelarSala: () => this.#cancelarSala(),
@@ -796,7 +780,7 @@ export class EscenaJuego extends Phaser.Scene {
                 this.#sincronizarPantallas();
             },
             alVolverAlMenu: () => this.#volverAlMenu(),
-            alReintentar: () => this.#iniciarNivel(this.#nivel?.id ?? 'bosque', this.#modoSolicitado),
+            alReintentar: () => this.#iniciarNivel(this.#nivel?.id ?? NIVEL_INICIAL, this.#modoSolicitado),
             alElegirMejora: (tipo) => this.#elegirMejora(tipo),
             alContinuar: () => {
                 this.#controlador.continuarSiguienteOleada();
@@ -812,6 +796,8 @@ export class EscenaJuego extends Phaser.Scene {
 
         this.#interfaz.actualizarAjustesAudio(this.#audio ? this.#audio.ajustes : {});
         this.#interfaz.seleccionarModo(this.#modoSolicitado);
+        this.#interfaz.seleccionarDificultad(this.#dificultad);
+        this.#interfaz.seleccionarApuntado(this.#apuntado);
 
         const datos = this.cache.json.get('niveles');
         const niveles = Array.isArray(datos?.niveles) ? datos.niveles : [];
@@ -819,14 +805,6 @@ export class EscenaJuego extends Phaser.Scene {
         this.#interfaz.configurarNivelesSala(niveles);
     }
 
-    // ------------------------------------------------------------------
-    // Sala online
-    // ------------------------------------------------------------------
-
-    /**
-     * Abre la UI de sala y registra la vista/manejadores de esta escena.
-     * @param {'online-host'|'online-invitado'|string} modo
-     */
     #abrirSala(modo) {
         const rol = modo === 'online-invitado' ? 'invitado' : 'host';
         this.#rolSala = rol;
@@ -834,8 +812,6 @@ export class EscenaJuego extends Phaser.Scene {
         this.#salaAbierta = true;
         this.#sala = obtenerSalaOnline();
 
-        // Si la sala conserva un rol distinto al pedido, se descarta la sesión
-        // anterior para no mezclar un handshake de anfitrión con la UI de invitado.
         if (this.#sala.rol && this.#sala.rol !== rol) {
             this.#sala.reconectar();
         }
@@ -843,11 +819,24 @@ export class EscenaJuego extends Phaser.Scene {
         this.#sala.registrarVista((vista) => {
             this.#interfaz?.mostrarSala({ ...vista, rol: vista.rol ?? this.#rolSala });
         });
-        this.#sala.registrarPartida((nivelId) => {
-            this.#iniciarNivel(nivelId ?? this.#nivel?.id ?? 'bosque-claro', 'online-invitado');
+        this.#sala.registrarPartida((nivelId, dificultad) => {
+            this.#iniciarNivel(nivelId ?? this.#nivel?.id ?? NIVEL_INICIAL, 'online-invitado', dificultad);
         });
 
         this.#interfaz?.mostrarSala({ ...this.#sala.vista, rol: this.#sala.vista.rol ?? rol });
+
+        if (this.#sala.estado !== ESTADOS_SALA.INACTIVA && this.#sala.estado !== ESTADOS_SALA.ERROR) {
+            return;
+        }
+
+        if (rol === 'host') {
+            this.#sala.crearSala();
+        } else if (this.#codigoInvitacion) {
+            const codigo = this.#codigoInvitacion;
+            this.#codigoInvitacion = '';
+            window.history.replaceState(null, '', window.location.pathname);
+            this.#sala.unirse(codigo);
+        }
     }
 
     #cerrarSala() {
@@ -862,8 +851,8 @@ export class EscenaJuego extends Phaser.Scene {
             return;
         }
 
-        const nivelId = this.#interfaz?.nivelSalaSeleccionado() || this.#nivel?.id || 'bosque-claro';
-        if (this.#sala.iniciarPartida(nivelId)) {
+        const nivelId = this.#interfaz?.nivelSalaSeleccionado() || this.#nivel?.id || NIVEL_INICIAL;
+        if (this.#sala.iniciarPartida(nivelId, this.#dificultad)) {
             this.#iniciarNivel(nivelId, 'online-host');
         }
     }
@@ -871,19 +860,15 @@ export class EscenaJuego extends Phaser.Scene {
     #cancelarSala() {
         this.#sala?.cerrar();
         this.#cerrarSala();
-        this.scene.restart({ nivelId: this.#nivel?.id ?? 'bosque-claro', iniciar: false, modo: 'supervivencia' });
+        this.scene.restart({ nivelId: this.#nivel?.id ?? NIVEL_INICIAL, iniciar: false, modo: 'supervivencia' });
     }
 
-    /**
-     * Vuelve a la sala después de una desconexión en plena partida. El canal
-     * está muerto, así que hay que rehacer el handshake manual.
-     */
     #reconectarPartida() {
         const modo = this.#modoSolicitado.startsWith('online') ? this.#modoSolicitado : 'online-host';
         cerrarSesion();
         obtenerSalaOnline().reconectar();
         this.#salaAbierta = true;
-        this.scene.restart({ nivelId: this.#nivel?.id ?? 'bosque-claro', iniciar: false, modo });
+        this.scene.restart({ nivelId: this.#nivel?.id ?? NIVEL_INICIAL, iniciar: false, modo });
     }
 
     #alternarSonido() {
@@ -897,6 +882,10 @@ export class EscenaJuego extends Phaser.Scene {
 
     #configurarAtajos() {
         document.addEventListener('keydown', (evento) => {
+            if (esCampoDeTexto(evento.target)) {
+                return;
+            }
+
             if (evento.code === 'KeyM') {
                 evento.preventDefault();
                 this.#alternarSonido();
@@ -922,13 +911,13 @@ export class EscenaJuego extends Phaser.Scene {
         }, { signal: this.#controladorAtajos.signal });
     }
 
-    #iniciarNivel(id, modo = 'supervivencia') {
-        this.scene.restart({ nivelId: id, iniciar: true, modo });
+    #iniciarNivel(id, modo = 'supervivencia', dificultad = this.#dificultad) {
+        this.scene.restart({ nivelId: id, iniciar: true, modo, dificultad });
     }
 
     #volverAlMenu() {
         this.scene.restart({
-            nivelId: this.#nivel?.id ?? 'bosque',
+            nivelId: this.#nivel?.id ?? NIVEL_INICIAL,
             iniciar: false,
             modo: this.#modoSolicitado
         });
@@ -947,6 +936,10 @@ export class EscenaJuego extends Phaser.Scene {
     #resumenFin() {
         const resumen = this.#controlador.obtenerResumen();
         const hud = resumen.modoHud;
+
+        if (resumen.modo === 'tutorial') {
+            return { clave: 'fin.resumenes.tutorial' };
+        }
 
         if (resumen.modo === 'duelo') {
             return {

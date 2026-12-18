@@ -4,47 +4,27 @@ import {
     normalizarAngulo
 } from '../../dominio/valor/angulos.js';
 
-/** Zona muerta por defecto: debajo de este valor el joystick se considera quieto. */
 export const ZONA_MUERTA_JOYSTICK = 0.15;
 
-/** Zona muerta del giro: más exigente que la del avance para evitar curvas sin querer. */
 export const ZONA_GIRO_JOYSTICK = 0.4;
 
-/** Cuánto tiene que dominar el eje lateral sobre el vertical para girar. */
 export const RELACION_GIRO_JOYSTICK = 0.75;
 
-/** Factor de suavizado del vector (más bajo = más estable, más latencia). */
 export const SUAVIZADO_JOYSTICK = 0.35;
 
-/** Zona muerta del joystick derecho de apuntado. */
 export const ZONA_MUERTA_APUNTADO = 0.15;
 
-/** Deflexión mínima del joystick derecho para disparar automáticamente. */
 export const UMBRAL_DISPARO_APUNTADO = 0.68;
 
-/** Exponente de la curva amortiguada de apuntado (más alto = más precisión). */
 export const CURVA_APUNTADO = 1.8;
 
-/** Velocidad angular mínima/máxima del apuntado con joystick (grados por segundo). */
 export const GIRO_APUNTADO_MIN = 90;
 export const GIRO_APUNTADO_MAX = 540;
 
-/**
- * Vector de un joystick en reposo.
- * @returns {{x: number, y: number, activo: boolean}}
- */
 export function vectorVacio() {
     return { x: 0, y: 0, activo: false };
 }
 
-/**
- * Normaliza el desplazamiento de un joystick: aplica la zona muerta y limita
- * la magnitud a 1 para que una perilla arrastrada de más no acelere de más.
- * @param {number} x desplazamiento horizontal (-1 a 1)
- * @param {number} y desplazamiento vertical (-1 a 1, negativo = arriba)
- * @param {number} zonaMuerta
- * @returns {{x: number, y: number, activo: boolean}}
- */
 export function normalizarVector(x, y, zonaMuerta = ZONA_MUERTA_JOYSTICK) {
     const valorX = Number.isFinite(x) ? x : 0;
     const valorY = Number.isFinite(y) ? y : 0;
@@ -62,19 +42,6 @@ export function normalizarVector(x, y, zonaMuerta = ZONA_MUERTA_JOYSTICK) {
     };
 }
 
-/**
- * Normaliza el desplazamiento del joystick de apuntado.
- *
- * Aplica una zona muerta radial, reescala la deflexión restante y la pasa por
- * una curva amortiguada para que los movimientos cortos permitan apuntar con
- * precisión. Conserva la dirección y marca `disparar` cuando el dedo supera el
- * umbral configurado mientras el joystick sigue activo.
- *
- * @param {number} x desplazamiento horizontal (-1 a 1)
- * @param {number} y desplazamiento vertical (-1 a 1, negativo = arriba)
- * @param {{zonaMuerta?: number, umbralDisparo?: number, curva?: number}} opciones
- * @returns {{x: number, y: number, magnitud: number, direccionX: number, direccionY: number, activo: boolean, disparar: boolean}}
- */
 export function normalizarApuntado(x, y, {
     zonaMuerta = ZONA_MUERTA_APUNTADO,
     umbralDisparo = UMBRAL_DISPARO_APUNTADO,
@@ -123,20 +90,6 @@ export function normalizarApuntado(x, y, {
     };
 }
 
-/**
- * Avanza de forma amortiguada el ángulo de apuntado hacia el objetivo.
- *
- * La intensidad (0..1, ya curvada) interpola entre la velocidad mínima y la
- * máxima: poca inclinación gira despacio para ajustes finos, mucha inclinación
- * gira rápido. El paso se limita igual que la simulación del tanque.
- *
- * @param {number} actual ángulo actual en grados (0 = arriba, horario)
- * @param {number} objetivo ángulo deseado en grados
- * @param {number} intensidad 0..1
- * @param {number} dt segundos
- * @param {{giroMin?: number, giroMax?: number}} opciones
- * @returns {number} ángulo normalizado [0, 360)
- */
 export function avanzarAnguloApuntado(actual, objetivo, intensidad, dt, {
     giroMin = GIRO_APUNTADO_MIN,
     giroMax = GIRO_APUNTADO_MAX
@@ -172,17 +125,6 @@ export function avanzarAnguloApuntado(actual, objetivo, intensidad, dt, {
     return normalizarAngulo(actual + Math.sign(diferencia) * paso);
 }
 
-/**
- * Suaviza el vector del joystick para filtrar el temblor del dedo.
- *
- * Si el vector nuevo está en reposo se corta en seco (soltar debe frenar ya),
- * y si el anterior estaba en reposo se arranca en seco (respuesta inmediata).
- *
- * @param {{x: number, y: number, activo: boolean}} anterior
- * @param {{x: number, y: number, activo: boolean}} nuevo
- * @param {number} factor 0..1 (más alto = sigue más rápido al dedo)
- * @returns {{x: number, y: number, activo: boolean}}
- */
 export function suavizarVector(anterior, nuevo, factor = SUAVIZADO_JOYSTICK) {
     if (!nuevo?.activo || !anterior?.activo) {
         return nuevo?.activo ? { ...nuevo } : vectorVacio();
@@ -195,17 +137,6 @@ export function suavizarVector(anterior, nuevo, factor = SUAVIZADO_JOYSTICK) {
     return { x, y, activo: true };
 }
 
-/**
- * Traduce el vector del joystick de movimiento a las acciones del tanque.
- *
- * Eje Y: adelante/atrás. Eje X: giro del casco, pero solo cuando el desvío
- * lateral supera la zona de giro y domina sobre el vertical. Así se puede ir
- * en línea recta sin curvas accidentales, y girar sí requiere una intención.
- *
- * @param {{x?: number, y?: number}|null|undefined} vector
- * @param {{zonaMuerta?: number, zonaGiro?: number, relacionGiro?: number}} opciones
- * @returns {{adelante: boolean, atras: boolean, girarIzquierda: boolean, girarDerecha: boolean}}
- */
 export function accionesDesdeVector(vector, {
     zonaMuerta = ZONA_MUERTA_JOYSTICK,
     zonaGiro = ZONA_GIRO_JOYSTICK,
@@ -243,17 +174,6 @@ export function accionesDesdeVector(vector, {
     return acciones;
 }
 
-/**
- * Traduce el vector del joystick izquierdo a movimiento direccional.
- *
- * La dirección es el ángulo al que apunta el dedo (0° arriba, sentido horario)
- * y la intensidad es la magnitud normalizada (0..1), proporcional a la
- * inclinación una vez superada la zona muerta.
- *
- * @param {{x?: number, y?: number}|null|undefined} vector
- * @param {{zonaMuerta?: number}} opciones
- * @returns {{activo: boolean, direccion: number|null, intensidad: number}}
- */
 export function movimientoDesdeVector(vector, {
     zonaMuerta = ZONA_MUERTA_JOYSTICK
 } = {}) {
@@ -270,13 +190,6 @@ export function movimientoDesdeVector(vector, {
     };
 }
 
-/**
- * Joystick táctil sobre un elemento HTML.
- *
- * Usa Pointer Events (funciona con dedo, mouse o lápiz), captura el puntero y
- * mueve la perilla dentro de la base. No conoce el juego: solo devuelve un
- * vector normalizado que el controlador interpreta.
- */
 export class JoystickTactil {
     #elemento;
     #perilla;
@@ -290,13 +203,11 @@ export class JoystickTactil {
     #apuntado;
     #curva;
     #umbralDisparo;
+    #dispara;
 
-    /**
-     * @param {HTMLElement} elemento contenedor del joystick
-     * @param {{apuntado?: boolean, zonaMuerta?: number, suavizado?: number, curva?: number, umbralDisparo?: number}} opciones
-     */
     constructor(elemento, {
         apuntado = false,
+        dispara = true,
         zonaMuerta = apuntado ? ZONA_MUERTA_APUNTADO : ZONA_MUERTA_JOYSTICK,
         suavizado = SUAVIZADO_JOYSTICK,
         curva = CURVA_APUNTADO,
@@ -318,11 +229,11 @@ export class JoystickTactil {
         this.#apuntado = apuntado;
         this.#curva = curva;
         this.#umbralDisparo = umbralDisparo;
+        this.#dispara = dispara;
 
         this.#vincularEventos();
     }
 
-    /** @returns {{x: number, y: number, activo: boolean, magnitud?: number, direccionX?: number, direccionY?: number, disparar?: boolean}} */
     obtenerVector() {
         return { ...this.#vector };
     }
@@ -339,7 +250,7 @@ export class JoystickTactil {
                 x: rect.left + rect.width / 2,
                 y: rect.top + rect.height / 2
             };
-            // La perilla recorre como máximo el 30% del ancho de la base.
+
             this.#radio = Math.max(1, rect.width * 0.3);
             this.#puntero = evento.pointerId;
             elemento.classList.add('activo');
@@ -347,7 +258,6 @@ export class JoystickTactil {
             try {
                 elemento.setPointerCapture(evento.pointerId);
             } catch {
-                // Si el puntero ya no está activo seguimos igual.
             }
 
             this.#mover(evento.clientX, evento.clientY);
@@ -390,6 +300,9 @@ export class JoystickTactil {
                 umbralDisparo: this.#umbralDisparo,
                 curva: this.#curva
             });
+            if (!this.#dispara) {
+                apuntado.disparar = false;
+            }
             this.#vector = apuntado;
             this.#elemento.classList.toggle('disparando', apuntado.disparar);
         } else {

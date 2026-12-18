@@ -15,7 +15,7 @@ test('el power-up de escudo activa el escudo del tanque', () => {
     assert.equal(powerUp.aplicarA(tanque), true);
     assert.equal(tanque.escudo, 8);
     assert.equal(powerUp.activo, false);
-    // Consumido: no se puede aplicar dos veces.
+
     assert.equal(powerUp.aplicarA(tanque), false);
     assert.equal(tanque.escudo, 8);
 });
@@ -37,8 +37,6 @@ test('el escudo anula el daño del tanque real', async () => {
     assert.equal(tanque.recibirDanio(40), false);
     assert.equal(tanque.vidaActual, 100);
 
-    // Al avanzar los 8 segundos el escudo se apaga y vuelve a recibir daño.
-    // El tanque limita cada paso a 0.1 s, así que se simula en pasos chicos.
     for (let paso = 0; paso < 81; paso += 1) {
         tanque.actualizar(0.1, {});
     }

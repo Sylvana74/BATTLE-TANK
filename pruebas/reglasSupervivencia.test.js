@@ -71,8 +71,7 @@ test('no crea power-ups fuera del estado jugando', () => {
     const pedidos = [];
 
     reglas.iniciar({});
-    // Eliminar el único enemigo de la primera oleada deja la partida en
-    // intermedio (todavía quedan oleadas).
+
     assert.deepEqual(reglas.alEliminarEnemigo({}), { tipo: 'intermedio' });
 
     reglas.actualizar(5, mundoQueRegistra(pedidos));
@@ -83,7 +82,6 @@ test('ajustarEnemigosOleada cuenta los enemigos realmente creados', () => {
     const reglas = new ReglasSupervivencia([oleada(1), oleada(1)]);
     reglas.iniciar({});
 
-    // El controlador generó 3 enemigos aunque el nivel define 1.
     reglas.ajustarEnemigosOleada(3);
 
     assert.equal(reglas.alEliminarEnemigo({}), null);

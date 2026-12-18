@@ -1,10 +1,3 @@
-/**
- * Entidad de dominio: PowerUp.
- *
- * Objeto recogible del mapa que aplica un efecto temporal o instantáneo al
- * tanque que lo recoge. No depende de Phaser ni del DOM.
- */
-
 export const TIPOS_POWER_UP = Object.freeze(['vida', 'velocidad', 'triple', 'escudo']);
 
 export class PowerUp {
@@ -33,11 +26,6 @@ export class PowerUp {
     get radio() { return this.#radio; }
     get activo() { return this.#activo; }
 
-    /**
-     * Aplica el efecto al tanque y consume el power-up.
-     * @param {import('./tanque.js').Tanque} tanque
-     * @returns {boolean} true si se aplicó
-     */
     aplicarA(tanque) {
         if (!this.#activo || !tanque) {
             return false;

@@ -1,6 +1,6 @@
 import { PuertoEntrada } from '../../dominio/puertos/puertoEntrada.js';
+import { esCampoDeTexto } from './campoTexto.js';
 
-/** Un solo jugador: flechas y WASD juntos. */
 export const MAPEO_COMPLETO = Object.freeze({
     ArrowUp: 'adelante',
     KeyW: 'adelante',
@@ -14,7 +14,6 @@ export const MAPEO_COMPLETO = Object.freeze({
     KeyR: 'recargar'
 });
 
-/** Jugador 1 en teclado dividido: flechas + Espacio. */
 export const MAPEO_JUGADOR_1 = Object.freeze({
     ArrowUp: 'adelante',
     ArrowDown: 'atras',
@@ -24,7 +23,6 @@ export const MAPEO_JUGADOR_1 = Object.freeze({
     KeyR: 'recargar'
 });
 
-/** Jugador 2 en teclado dividido: WASD + Enter. */
 export const MAPEO_JUGADOR_2 = Object.freeze({
     KeyW: 'adelante',
     KeyS: 'atras',
@@ -34,15 +32,9 @@ export const MAPEO_JUGADOR_2 = Object.freeze({
     NumpadEnter: 'disparar'
 });
 
-/**
- * Adaptador de entrada por teclado.
- *
- * Traduce eventos del DOM al contrato de PuertoEntrada. No conoce reglas de
- * juego: solo informa qué teclas están presionadas en cada momento. El mapeo
- * es configurable para poder dividir el teclado entre dos jugadores.
- */
 export class EntradaTeclado extends PuertoEntrada {
     #estado;
+    #toques;
     #controladorEventos;
     #mapeo;
 
@@ -50,6 +42,7 @@ export class EntradaTeclado extends PuertoEntrada {
         super();
         this.#mapeo = mapeo && typeof mapeo === 'object' ? mapeo : MAPEO_COMPLETO;
         this.#estado = estadoVacio();
+        this.#toques = {};
         this.#controladorEventos = new AbortController();
         this.#vincularEventos();
     }
@@ -59,11 +52,12 @@ export class EntradaTeclado extends PuertoEntrada {
 
         document.addEventListener('keydown', (evento) => {
             const accion = this.#mapeo[evento.code];
-            if (!accion) {
+            if (!accion || esCampoDeTexto(evento.target)) {
                 return;
             }
             evento.preventDefault();
             this.#estado[accion] = true;
+            this.#toques[accion] = true;
         }, { signal });
 
         document.addEventListener('keyup', (evento) => {
@@ -75,7 +69,6 @@ export class EntradaTeclado extends PuertoEntrada {
             this.#estado[accion] = false;
         }, { signal });
 
-        // Si la ventana pierde el foco, evitamos que una tecla quede "pegada".
         window.addEventListener('blur', () => this.#reiniciar(), { signal });
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
@@ -86,10 +79,13 @@ export class EntradaTeclado extends PuertoEntrada {
 
     #reiniciar() {
         this.#estado = estadoVacio();
+        this.#toques = {};
     }
 
     obtenerEstado() {
-        return { ...this.#estado };
+        const estado = { ...this.#estado, ...this.#toques };
+        this.#toques = {};
+        return estado;
     }
 
     destruir() {

@@ -62,11 +62,11 @@ test('si el mundo no puede crearlo, reintenta el mismo tipo', () => {
     let hayLugar = false;
     const contexto = mundoQueRegistra(pedidos, () => hayLugar);
 
-    gestor.actualizar(1, contexto); // falla
-    gestor.actualizar(1, contexto); // falla
+    gestor.actualizar(1, contexto);
+    gestor.actualizar(1, contexto);
     hayLugar = true;
-    gestor.actualizar(1, contexto); // crea vida
-    gestor.actualizar(1, contexto); // crea velocidad
+    gestor.actualizar(1, contexto);
+    gestor.actualizar(1, contexto);
 
     assert.deepEqual(pedidos, ['vida', 'vida', 'vida', 'velocidad']);
 });
@@ -74,7 +74,7 @@ test('si el mundo no puede crearlo, reintenta el mismo tipo', () => {
 test('respeta el tope del mundo sin trabarse', () => {
     const gestor = new GestorPowerUps({ intervalo: 1 });
     const pedidos = [];
-    let activos = 3; // el mundo ya está en el tope
+    let activos = 3;
     const contexto = mundoQueRegistra(pedidos, () => {
         if (activos >= 3) {
             return false;
@@ -87,7 +87,7 @@ test('respeta el tope del mundo sin trabarse', () => {
     gestor.actualizar(1, contexto);
     assert.deepEqual(pedidos, ['vida', 'vida']);
 
-    activos = 0; // el jugador recogió los que había
+    activos = 0;
     gestor.actualizar(1, contexto);
     gestor.actualizar(1, contexto);
     assert.deepEqual(pedidos, ['vida', 'vida', 'vida', 'velocidad']);
@@ -134,6 +134,6 @@ test('tolera un contexto sin crearPowerUp', () => {
 
     assert.equal(gestor.actualizar(1, {}), null);
     assert.equal(gestor.actualizar(1, null), null);
-    // El ciclo no avanzó porque nunca hubo creación.
+
     assert.equal(gestor.tipoSiguiente, 'vida');
 });

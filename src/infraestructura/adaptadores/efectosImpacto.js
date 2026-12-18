@@ -11,13 +11,6 @@ const SECUENCIAS_EXPLOSION = Object.freeze({
     humo: Object.freeze(['explosionSmoke1', 'explosionSmoke2', 'explosionSmoke3', 'explosionSmoke4', 'explosionSmoke5'])
 });
 
-/**
- * Adaptador de efectos visuales de impacto.
- *
- * Gestiona partículas simples (fragmentos de explosión que se desvanecen) y
- * una sacudida leve de cámara. No contiene reglas de juego: recibe posiciones
- * ya resueltas por el controlador.
- */
 export class EfectosImpacto {
     #escena;
     #particulas;
@@ -31,12 +24,6 @@ export class EfectosImpacto {
         this.#secuencias = [];
     }
 
-    /**
-     * Reproduce la secuencia de frames de una explosión.
-     * @param {number} x
-     * @param {number} y
-     * @param {'fuego'|'humo'} tipo
-     */
     crearSecuenciaExplosion(x, y, tipo = 'fuego') {
         if (!Number.isFinite(x) || !Number.isFinite(y)) {
             return;
@@ -59,12 +46,6 @@ export class EfectosImpacto {
         });
     }
 
-    /**
-     * Crea el destello de boca de cañón, orientado hacia donde sale la bala.
-     * @param {number} x
-     * @param {number} y
-     * @param {number} angulo grados, convención de dominio (0° = arriba)
-     */
     crearDestelloDisparo(x, y, angulo = 0) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) {
             return;
@@ -86,12 +67,6 @@ export class EfectosImpacto {
         });
     }
 
-    /**
-     * Crea una ráfaga de partículas en un punto.
-     * @param {number} x
-     * @param {number} y
-     * @param {{cantidad?: number, escala?: number}} opciones
-     */
     crearImpacto(x, y, { cantidad = 5, escala = 0.3 } = {}) {
         if (!Number.isFinite(x) || !Number.isFinite(y)) {
             return;
@@ -121,21 +96,11 @@ export class EfectosImpacto {
         }
     }
 
-    /**
-     * Ráfaga más grande para cuando un muro se destruye.
-     * @param {number} x
-     * @param {number} y
-     */
     crearDestruccion(x, y) {
         this.crearImpacto(x, y, { cantidad: 12, escala: 0.55 });
         this.crearImpacto(x, y, { cantidad: 6, escala: 0.3 });
     }
 
-    /**
-     * Sacudida leve de cámara.
-     * @param {number} intensidad fracción del tamaño de cámara
-     * @param {number} duracion milisegundos
-     */
     sacudirCamara(intensidad = 0.004, duracion = 100) {
         const camara = this.#escena.cameras?.main;
         if (!camara || typeof camara.shake !== 'function') {
@@ -144,10 +109,6 @@ export class EfectosImpacto {
         camara.shake(duracion, intensidad, true);
     }
 
-    /**
-     * Avanza la animación de partículas.
-     * @param {number} dt segundos
-     */
     actualizar(dt) {
         if (!Number.isFinite(dt) || dt <= 0) {
             return;
@@ -208,7 +169,6 @@ export class EfectosImpacto {
         }
     }
 
-    /** Destruye todas las partículas y destellos activos. */
     limpiar() {
         for (const particula of this.#particulas) {
             particula.objeto.destroy();

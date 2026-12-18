@@ -245,20 +245,20 @@ test('las mejoras del dominio son semánticas y sus textos viven en i18n', () =>
 test('SalaSesion expone mensajes semánticos traducibles sin romper el texto en español', async () => {
     const sala = new SalaSesion();
     assert.equal(sala.vista.mensajeClave, 'sala.mensajes.inicial');
-    assert.match(sala.vista.mensaje, /Elegí un rol/);
+    assert.match(sala.vista.mensaje, /Creá una sala/);
 
     assert.equal(await sala.unirse('basura'), false);
-    assert.equal(sala.vista.mensajeClave, 'sala.mensajes.ofertaInvalida');
-    assert.match(sala.vista.mensaje, /oferta válida/);
+    assert.equal(sala.vista.mensajeClave, 'sala.mensajes.codigoInvalido');
+    assert.match(sala.vista.mensaje, /5 letras/);
 
     const salaEnIngles = new SalaSesion({
         traductor: (clave, params) => traducir(clave, 'en', params)
     });
-    assert.match(salaEnIngles.vista.mensaje, /Choose a role/);
+    assert.match(salaEnIngles.vista.mensaje, /Create a room/);
 
     assert.equal(await salaEnIngles.unirse('basura'), false);
-    assert.equal(salaEnIngles.vista.mensajeClave, 'sala.mensajes.ofertaInvalida');
-    assert.match(salaEnIngles.vista.mensaje, /valid offer/);
+    assert.equal(salaEnIngles.vista.mensajeClave, 'sala.mensajes.codigoInvalido');
+    assert.match(salaEnIngles.vista.mensaje, /5 letters/);
 });
 
 test('todos los mensajes semánticos de SalaSesion existen en ambos idiomas', () => {

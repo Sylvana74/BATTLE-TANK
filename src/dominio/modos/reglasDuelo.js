@@ -1,11 +1,9 @@
 import { ReglasModo } from './reglasModo.js';
 import { GestorPowerUps } from '../servicios/gestorPowerUps.js';
 
-const KILLS_PARA_GANAR = 5;
+const VIDAS_INICIALES = 3;
 const VIDAS_MAXIMAS = 5;
-// Una vida por cada kill posible: "llegar a 5 kills" y "dejar al rival sin
-// vidas" son la misma condición y no pueden contradecirse.
-const VIDAS_INICIALES = KILLS_PARA_GANAR;
+const KILLS_PARA_GANAR = 5;
 const DEMORA_RESPAWN = 2;
 const INTERVALO_POWER_UP = 8;
 const PUNTOS_ENEMIGO = 100;
@@ -13,16 +11,9 @@ const PUNTOS_ENEMIGO = 100;
 const UMBRAL_NIVEL_2 = 2;
 const UMBRAL_NIVEL_3 = 4;
 
-/**
- * Modo Duelo 1v1 contra la IA.
- *
- * Ambos tanques tienen vidas y respawn. Gana el primero en llegar a 5 kills;
- * como cada jugador arranca con 5 vidas, dejar al rival sin vidas es la misma
- * condición. Los kills suben de nivel al tanque y los power-ups del mapa
- * reponen vidas o dan bonificaciones temporales.
- */
 export class ReglasDuelo extends ReglasModo {
     #vidasIniciales;
+    #vidasEnemigoIniciales;
     #killsParaGanar;
     #demoraRespawn;
     #gestorPowerUps;
@@ -39,6 +30,7 @@ export class ReglasDuelo extends ReglasModo {
 
     constructor({
         vidasIniciales = VIDAS_INICIALES,
+        vidasEnemigo = null,
         killsParaGanar = KILLS_PARA_GANAR,
         demoraRespawn = DEMORA_RESPAWN,
         intervaloPowerUp = INTERVALO_POWER_UP
@@ -48,6 +40,9 @@ export class ReglasDuelo extends ReglasModo {
         this.#vidasIniciales = Number.isInteger(vidasIniciales) && vidasIniciales > 0
             ? vidasIniciales
             : VIDAS_INICIALES;
+        this.#vidasEnemigoIniciales = Number.isInteger(vidasEnemigo) && vidasEnemigo > 0
+            ? vidasEnemigo
+            : this.#vidasIniciales;
         this.#killsParaGanar = Number.isInteger(killsParaGanar) && killsParaGanar > 0
             ? killsParaGanar
             : KILLS_PARA_GANAR;
@@ -61,7 +56,7 @@ export class ReglasDuelo extends ReglasModo {
         });
 
         this.#vidasJugador = this.#vidasIniciales;
-        this.#vidasEnemigo = this.#vidasIniciales;
+        this.#vidasEnemigo = this.#vidasEnemigoIniciales;
         this.#killsJugador = 0;
         this.#killsEnemigo = 0;
         this.#nivelJugador = 1;
@@ -114,9 +109,14 @@ export class ReglasDuelo extends ReglasModo {
         contexto?.sumarPuntos?.(PUNTOS_ENEMIGO);
         this.#killsJugador += 1;
         this.#subirNivelJugador(contexto);
-        this.#vidasEnemigo = Math.max(0, this.#vidasEnemigo - 1);
 
-        if (this.#killsJugador >= this.#killsParaGanar || this.#vidasEnemigo === 0) {
+        if (this.#killsJugador >= this.#killsParaGanar) {
+            this.#estado = 'victoria';
+            return { tipo: 'victoria' };
+        }
+
+        this.#vidasEnemigo = Math.max(0, this.#vidasEnemigo - 1);
+        if (this.#vidasEnemigo === 0) {
             this.#estado = 'victoria';
             return { tipo: 'victoria' };
         }
@@ -132,9 +132,14 @@ export class ReglasDuelo extends ReglasModo {
 
         this.#killsEnemigo += 1;
         this.#subirNivelEnemigo(contexto);
-        this.#vidasJugador = Math.max(0, this.#vidasJugador - 1);
 
-        if (this.#killsEnemigo >= this.#killsParaGanar || this.#vidasJugador === 0) {
+        if (this.#killsEnemigo >= this.#killsParaGanar) {
+            this.#estado = 'derrota';
+            return { tipo: 'derrota' };
+        }
+
+        this.#vidasJugador = Math.max(0, this.#vidasJugador - 1);
+        if (this.#vidasJugador === 0) {
             this.#estado = 'derrota';
             return { tipo: 'derrota' };
         }
@@ -177,10 +182,6 @@ export class ReglasDuelo extends ReglasModo {
         return 1;
     }
 
-    /**
-     * Repone una vida (power-up de vida), sin superar el máximo.
-     * @returns {boolean} true si sumó una vida
-     */
     reponerVida() {
         if (this.#vidasJugador >= VIDAS_MAXIMAS) {
             return false;

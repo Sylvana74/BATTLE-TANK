@@ -32,11 +32,22 @@
                 <img class="joystick-perilla" src="assets/graficos/controles-mobile/joystick_perilla.png" alt="">
                 <img class="joystick-icono" src="assets/graficos/controles-mobile/icono_mira.png" alt="">
             </div>
+            <button id="boton-disparo" class="boton-disparo" type="button" aria-label="Fire" data-i18n-aria-label="controles.disparar">
+                <img class="boton-disparo-base" src="assets/graficos/controles-mobile/boton_circular.png" alt="">
+                <img class="boton-disparo-icono" src="assets/graficos/controles-mobile/icono_fuego.png" alt="">
+            </button>
         </div>
 
         <div id="pista-apuntado" class="pista-apuntado oculta" aria-hidden="true">
             <img src="assets/graficos/controles/icon_crosshair.png" alt="">
-            <span data-i18n="controles.pista">Left: move &amp; turn toward your finger · Right: aim in the middle zone and shoot at 68% or more</span>
+            <span data-i18n="controles.pista">Left: move · Right: aim (manual mode) · Red button: tap for one shot, hold to keep firing</span>
+        </div>
+
+        <div id="aviso-red" class="aviso-red oculto" role="status" aria-live="polite" data-i18n="red.reconectando">Connection lost. Reconnecting…</div>
+
+        <div id="aviso-tutorial" class="aviso-tutorial oculto" role="status" aria-live="polite">
+            <strong id="aviso-tutorial-paso"></strong>
+            <span id="aviso-tutorial-texto"></span>
         </div>
 
         <div id="minimapa-marco" class="minimapa-marco" role="img" aria-label="Minimap" data-i18n-aria-label="hud.minimapa">
@@ -62,9 +73,16 @@
 
                 <div id="panel-ajustes" class="panel-ajustes oculto" role="dialog" aria-label="Controls and settings" data-i18n-aria-label="hud.panelAjustes">
                     <p class="panel-titulo" data-i18n="hud.panelAjustesTitulo">Controls &amp; settings</p>
+                    <div class="seleccion-dificultad seleccion-apuntado" role="group" aria-label="Aiming" data-i18n-aria-label="apuntado.aria">
+                        <span class="etiqueta-dificultad" data-i18n="apuntado.titulo">Aiming</span>
+                        <div class="botones-dificultad botones-apuntado">
+                            <button type="button" class="boton-dificultad" data-apuntado="auto" aria-pressed="false" data-i18n="apuntado.auto">Automatic</button>
+                            <button type="button" class="boton-dificultad activo" data-apuntado="manual" aria-pressed="true" data-i18n="apuntado.manual">Manual</button>
+                        </div>
+                    </div>
                     <div class="panel-ayuda">
-                        <p class="ayuda ayuda-escritorio" data-i18n="hud.ayuda.normal">Arrow keys/WASD to move · Mouse or touch to aim · Space to shoot · R to reload · P or Escape to pause</p>
-                        <p class="ayuda ayuda-tactil" data-i18n="ayudas.tactil">Left joystick: move &amp; turn toward your finger · Right joystick: aim in the middle zone and shoot at 68% or more · Tap the ammo indicator to reload</p>
+                        <p class="ayuda ayuda-escritorio" data-i18n="hud.ayuda.normal">Arrow keys/WASD to move · Mouse to aim (or automatic aiming) · Space or click to shoot, hold to keep firing · R to reload · P or Escape to pause</p>
+                        <p class="ayuda ayuda-tactil" data-i18n="ayudas.tactil">Left joystick: move · Red button: tap for one shot or hold to keep firing · Automatic aiming: the cannon finds the closest enemy · In manual, the right joystick aims · Tap the ammo to reload</p>
                     </div>
                     <label class="control-volumen">
                         <span data-i18n="audio.general">Master</span>
@@ -90,6 +108,10 @@
             <h1>BATTLE TANK</h1>
             <p class="subtitulo" data-i18n="menu.subtitulo">Choose mode and map</p>
             <div class="seleccion-modo" aria-label="Game mode" data-i18n-aria-label="menu.modoAria">
+                <button type="button" class="boton-modo boton-modo-tutorial" data-modo="tutorial" aria-pressed="false">
+                    <strong data-i18n="modos.tutorial.nombre">Tutorial</strong>
+                    <small data-i18n="modos.tutorial.descripcion">Learn the controls step by step</small>
+                </button>
                 <button type="button" class="boton-modo activo" data-modo="supervivencia" aria-pressed="true">
                     <strong data-i18n="modos.supervivencia.nombre">Survival</strong>
                     <small data-i18n="modos.supervivencia.descripcion">Waves &amp; upgrades</small>
@@ -111,14 +133,31 @@
                     <small data-i18n="modos.onlineInvitado.descripcion">P2P · guest</small>
                 </button>
             </div>
+            <div class="seleccion-dificultad" role="group" aria-label="Difficulty" data-i18n-aria-label="dificultad.aria">
+                <span class="etiqueta-dificultad" data-i18n="dificultad.titulo">Difficulty</span>
+                <div class="botones-dificultad">
+                    <button type="button" class="boton-dificultad" data-dificultad="facil" aria-pressed="false" data-i18n="dificultad.facil">Easy</button>
+                    <button type="button" class="boton-dificultad activo" data-dificultad="normal" aria-pressed="true" data-i18n="dificultad.normal">Normal</button>
+                    <button type="button" class="boton-dificultad" data-dificultad="dificil" aria-pressed="false" data-i18n="dificultad.dificil">Hard</button>
+                    <button type="button" class="boton-dificultad" data-dificultad="diablo" aria-pressed="false" data-i18n="dificultad.diablo">Devil</button>
+                </div>
+                <p id="descripcion-dificultad" class="descripcion-dificultad" aria-live="polite"></p>
+            </div>
+            <div class="seleccion-dificultad seleccion-apuntado" role="group" aria-label="Aiming" data-i18n-aria-label="apuntado.aria">
+                <span class="etiqueta-dificultad" data-i18n="apuntado.titulo">Aiming</span>
+                <div class="botones-dificultad botones-apuntado">
+                    <button type="button" class="boton-dificultad" data-apuntado="auto" aria-pressed="false" data-i18n="apuntado.auto">Automatic</button>
+                    <button type="button" class="boton-dificultad activo" data-apuntado="manual" aria-pressed="true" data-i18n="apuntado.manual">Manual</button>
+                </div>
+            </div>
             <div id="aviso-coop" class="aviso-coop oculta" role="status" aria-live="polite">
                 <span data-i18n="coop.aviso">Local co-op needs a physical keyboard for Player 2 (WASD + Enter).</span>
                 <button type="button" class="boton-menu" data-coop="jugar" data-i18n="coop.jugarIgual">Play anyway</button>
                 <button type="button" class="boton-menu" data-coop="cancelar" data-i18n="coop.cancelar">Cancel</button>
             </div>
             <div id="acciones-mapa" class="acciones-pantalla"></div>
-            <p class="ayuda ayuda-escritorio"><span data-i18n="ayudas.escritorio.linea1">Arrow keys/WASD to move · Mouse or touch to aim</span><br><span data-i18n="ayudas.escritorio.linea2">Space to shoot · R to reload · P or Escape to pause · M to mute</span></p>
-            <p class="ayuda ayuda-tactil" data-i18n="ayudas.tactil">Left joystick: move &amp; turn toward your finger · Right joystick: aim in the middle zone and shoot at 68% or more · Tap the ammo indicator to reload</p>
+            <p class="ayuda ayuda-escritorio"><span data-i18n="ayudas.escritorio.linea1">Arrow keys/WASD to move · Mouse to aim (or pick automatic aiming)</span><br><span data-i18n="ayudas.escritorio.linea2">Space to shoot · R to reload · P or Escape to pause · M to mute</span></p>
+            <p class="ayuda ayuda-tactil" data-i18n="ayudas.tactil">Left joystick: move · Red button: tap for one shot or hold to keep firing · Automatic aiming: the cannon finds the closest enemy · In manual, the right joystick aims · Tap the ammo to reload</p>
         </section>
 
         <section id="pantalla-sala" class="pantalla oculta" aria-label="Online room" data-i18n-aria-label="sala.aria">
@@ -135,69 +174,44 @@
                     <select id="sala-nivel" aria-label="Online game map" data-i18n-aria-label="sala.mapaAria"></select>
                 </label>
 
+                <label id="sala-bloque-dificultad" class="sala-campo">
+                    <span data-i18n="dificultad.titulo">Difficulty</span>
+                    <select id="sala-dificultad" aria-label="Difficulty" data-i18n-aria-label="dificultad.aria">
+                        <option value="facil" data-i18n="dificultad.facil">Easy</option>
+                        <option value="normal" data-i18n="dificultad.normal">Normal</option>
+                        <option value="dificil" data-i18n="dificultad.dificil">Hard</option>
+                        <option value="diablo" data-i18n="dificultad.diablo">Devil</option>
+                    </select>
+                </label>
+
                 <div id="sala-bloque-host" class="sala-bloque">
-                    <div class="sala-fila">
-                        <button type="button" class="boton-menu" data-sala="crear" data-i18n="sala.host.crearSala">1 · Create room</button>
+                    <div class="sala-campo">
+                        <span data-i18n="sala.host.compartir">Share this code with the other player</span>
+                        <output id="sala-codigo" class="sala-codigo" aria-live="polite"></output>
                     </div>
-                    <label class="sala-campo">
-                        <span data-i18n="sala.host.compartirCodigo">Share this code or link with the other player</span>
-                        <div class="sala-codigo-fila">
-                            <output id="sala-codigo" class="sala-codigo-corto" aria-live="polite">------</output>
-                            <button type="button" class="boton-menu" data-sala="copiar-codigo" data-i18n="sala.host.copiarCodigo">Copy code</button>
-                            <button type="button" class="boton-menu" data-sala="copiar-link" data-i18n="sala.host.copiarLink">Copy link</button>
-                        </div>
-                    </label>
+                    <figure id="sala-qr-bloque" class="sala-qr-bloque oculto">
+                        <canvas id="sala-qr" class="sala-qr" role="img" aria-label="Invite QR code" data-i18n-aria-label="sala.host.qrAria"></canvas>
+                        <figcaption data-i18n="sala.host.qr">Scan it with the other phone to join</figcaption>
+                    </figure>
+                    <div class="sala-fila">
+                        <button type="button" class="boton-menu boton-destacado oculto" data-sala="compartir" data-i18n="sala.host.compartirBoton">Share invite</button>
+                        <button type="button" class="boton-menu" data-sala="copiar-codigo" data-i18n="sala.host.copiarCodigo">Copy code</button>
+                        <button type="button" class="boton-menu" data-sala="copiar-enlace" data-i18n="sala.host.copiarEnlace">Copy invite link</button>
+                    </div>
                     <div class="sala-fila">
                         <button type="button" class="boton-menu" data-sala="iniciar" disabled data-i18n="sala.host.iniciar">Start game</button>
                     </div>
-                    <details class="sala-manual">
-                        <summary data-i18n="sala.manual.titulo">Manual connection (fallback)</summary>
-                        <div class="sala-fila">
-                            <button type="button" class="boton-menu" data-sala="crear-manual" data-i18n="sala.host.generarOferta">1 · Generate offer</button>
-                        </div>
-                        <label class="sala-campo">
-                            <span data-i18n="sala.host.compartirOferta">Share this code with the other player</span>
-                            <textarea id="sala-oferta" class="sala-codigo" readonly placeholder="The offer will appear here..." data-i18n-placeholder="sala.host.ofertaPlaceholder"></textarea>
-                        </label>
-                        <div class="sala-fila">
-                            <button type="button" class="boton-menu" data-sala="copiar-oferta" data-i18n="sala.host.copiarOferta">Copy offer</button>
-                        </div>
-                        <label class="sala-campo">
-                            <span data-i18n="sala.host.pegarRespuesta">2 · Paste the reply you got back</span>
-                            <textarea id="sala-respuesta-entrada" class="sala-codigo" placeholder="Paste the guest's reply here..." data-i18n-placeholder="sala.host.respuestaPlaceholder"></textarea>
-                        </label>
-                        <div class="sala-fila">
-                            <button type="button" class="boton-menu" data-sala="conectar" data-i18n="sala.host.conectar">3 · Connect</button>
-                        </div>
-                    </details>
                 </div>
 
                 <div id="sala-bloque-invitado" class="sala-bloque">
                     <label class="sala-campo">
-                        <span data-i18n="sala.invitado.ingresarCodigo">1 · Enter the room code</span>
-                        <input id="sala-codigo-entrada" class="sala-codigo-entrada" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="ABCDEF" data-i18n-placeholder="sala.invitado.codigoPlaceholder">
+                        <span data-i18n="sala.invitado.escribir">Type the host's code</span>
+                        <input id="sala-codigo-entrada" class="sala-codigo" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="5" placeholder="ABCDE">
                     </label>
                     <div class="sala-fila">
-                        <button type="button" class="boton-menu" data-sala="unirse-codigo" data-i18n="sala.invitado.unirse">2 · Join</button>
+                        <button type="button" class="boton-menu" data-sala="unirse" data-i18n="sala.invitado.unirse">Join</button>
                     </div>
-                    <p class="sala-mensaje" data-i18n="sala.invitado.espera">Once the host connects and starts, the game begins automatically.</p>
-                    <details class="sala-manual">
-                        <summary data-i18n="sala.manual.titulo">Manual connection (fallback)</summary>
-                        <label class="sala-campo">
-                            <span data-i18n="sala.invitado.pegarOferta">1 · Paste the host's offer</span>
-                            <textarea id="sala-oferta-entrada" class="sala-codigo" placeholder="Paste the host's offer here..." data-i18n-placeholder="sala.invitado.ofertaPlaceholder"></textarea>
-                        </label>
-                        <div class="sala-fila">
-                            <button type="button" class="boton-menu" data-sala="unirse-manual" data-i18n="sala.invitado.generarRespuesta">2 · Generate reply</button>
-                        </div>
-                        <label class="sala-campo">
-                            <span data-i18n="sala.invitado.devolverRespuesta">Send this code back to the host</span>
-                            <textarea id="sala-respuesta" class="sala-codigo" readonly placeholder="The reply will appear here..." data-i18n-placeholder="sala.invitado.respuestaPlaceholder"></textarea>
-                        </label>
-                        <div class="sala-fila">
-                            <button type="button" class="boton-menu" data-sala="copiar-respuesta" data-i18n="sala.invitado.copiarRespuesta">Copy reply</button>
-                        </div>
-                    </details>
+                    <p class="sala-mensaje" data-i18n="sala.invitado.espera">Once the host starts, the game begins automatically.</p>
                 </div>
 
                 <div class="sala-fila">
@@ -235,6 +249,8 @@
     <noscript>Battle Tank requires JavaScript to run.</noscript>
 
     <script src="lib/phaser.min.js"></script>
+    <script src="lib/peerjs.min.js"></script>
+    <script src="lib/qrcode.js"></script>
     <script type="module" src="src/main.js"></script>
 </body>
 </html>

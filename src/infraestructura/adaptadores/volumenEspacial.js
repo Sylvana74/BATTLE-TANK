@@ -1,15 +1,3 @@
-/**
- * Atenuación de volumen por distancia (sonido espacial básico).
- *
- * Es una función pura para poder probarla sin navegador. La caída es
- * cuadrática: a mitad de la distancia máxima el volumen es un cuarto.
- */
-
-/**
- * @param {number} distancia distancia entre la fuente y el oyente
- * @param {{volumenBase?: number, distanciaMaxima?: number}} opciones
- * @returns {number} volumen entre 0 y volumenBase
- */
 export function calcularVolumenEspacial(distancia, {
     volumenBase = 1,
     distanciaMaxima = 720
@@ -23,7 +11,6 @@ export function calcularVolumenEspacial(distancia, {
         return 0;
     }
 
-    // Una distancia inválida no debe silenciar el sonido por error.
     if (!Number.isFinite(distancia) || distancia < 0) {
         return base;
     }

@@ -1,15 +1,6 @@
 import { EstadoEnemigo } from './estadoEnemigo.js';
 import { UMBRAL_EVASIVA } from '../constantesIA.js';
 
-/**
- * Persecución: se acerca al jugador, lo apunta y mantiene una distancia de
- * combate.
- *
- * Si un muro tapa la línea al jugador, rodea por el flanco en lugar de
- * empujar contra el obstáculo. Si recibe fuego, se desplaza lateralmente un
- * instante sin dejar de apuntar. Si su vida baja del umbral, pasa a evasiva; si
- * el jugador escapa, vuelve a patrullar.
- */
 export class EstadoPersecucion extends EstadoEnemigo {
     get nombre() {
         return 'persecucion';
@@ -46,7 +37,6 @@ export class EstadoPersecucion extends EstadoEnemigo {
         let mantenerDistancia;
 
         if (evasion) {
-            // Desvío lateral corto: esquiva sin abandonar la pelea.
             destino = evasion;
             mantenerDistancia = 0;
         } else if (conVista) {

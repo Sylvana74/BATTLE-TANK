@@ -11,6 +11,8 @@ import { recompensarBaja } from '../../dominio/servicios/recompensas.js';
 import { PowerUp } from '../../dominio/entidades/powerUp.js';
 import { ReglasSupervivencia } from '../../dominio/modos/reglasSupervivencia.js';
 import { ReglasDuelo } from '../../dominio/modos/reglasDuelo.js';
+import { ReglasTutorial } from '../../dominio/modos/reglasTutorial.js';
+import { MarcadorTutorial } from '../vistas/marcadorTutorial.js';
 import { EnemigoIA } from '../../dominio/ia/enemigoIA.js';
 import {
     objetivoEnemigosOleada,
@@ -32,8 +34,18 @@ import {
     avanzarAnguloApuntado
 } from '../../infraestructura/adaptadores/joystickTactil.js';
 import { enemigoMasCercanoEnRango } from '../../dominio/servicios/autoapuntado.js';
+import { PulsadorDisparo } from '../../dominio/servicios/pulsadorDisparo.js';
+import { calcularCorreccion, entradasPendientes } from '../../dominio/servicios/reconciliacionRed.js';
+import { normalizarModoApuntado, puntoEnAngulo } from '../../dominio/servicios/modoApuntado.js';
+import { BotonDisparo } from '../../infraestructura/adaptadores/botonDisparo.js';
+import { InterpolacionRemota, posicionBalaExtrapolada } from '../../infraestructura/red/interpolacionRemota.js';
 import { EfectosImpacto } from '../../infraestructura/adaptadores/efectosImpacto.js';
 import { EntradaRemota } from '../../infraestructura/red/entradaRemota.js';
+import {
+    ColaEntradaRemota,
+    DT_MAXIMO_ENTRADA,
+    MAX_ENTRADAS_REMOTAS
+} from '../../infraestructura/red/colaEntradaRemota.js';
 import {
     obtenerSesion,
     registrarAcciones,
@@ -42,48 +54,39 @@ import {
 import {
     TIPOS_MENSAJE,
     crearMensaje,
-    esSnapshotValido,
-    esVersionCompatible,
-    redondear
+    esSnapshotValido
 } from '../../infraestructura/red/protocoloRed.js';
-import {
-    snapshotJugador,
-    snapshotEnemigo
-} from '../../infraestructura/red/snapshotPartida.js';
-import { ordenarJugadoresRemotos } from '../../infraestructura/red/mapeoJugadores.js';
 import { ANCHO_MUNDO, ALTO_MUNDO } from '../../configuracionJuego.js';
-import { calcularCorreccion } from '../../dominio/servicios/reconciliacionRed.js';
 import { TIPOS_MURO, POWER_UPS_VISUALES } from '../datos/escenario.js';
 import { crearDetectorAvisoOleada } from '../vistas/avisoOleada.js';
-import { usarCamaraCompartida, ZOOM_CAMARA_COMPARTIDA } from '../vistas/camaraPartida.js';
 
-const RADIO_TANQUE = 38;
-const RADIO_ENEMIGO = 38;
-const MUNICION_JUGADOR = 40;
-const ESCUDO_RESPAWN = 2;
-const ESCALA_DIFICULTAD_OLEADA = 0.08;
-/** Tope de velocidad enemiga: sin esto, la oleada 10 los vuelve inalcanzables. */
-const FACTOR_VELOCIDAD_MAXIMA = 1.3;
-/** Tope de cadencia enemiga: evita ráfagas imposibles en oleadas altas. */
-const FACTOR_CADENCIA_MAXIMA = 1.4;
-const DEMORA_RESPAWN_JUGADOR = 2;
-const MAX_POWER_UPS = 3;
-const INTERVALO_APARICION_ENEMIGO = 1;
-const MARGEN_SPAWN_ENEMIGO = 120;
-const DISTANCIA_MINIMA_SPAWN_JUGADOR = 350;
-const DISTANCIA_MINIMA_ENTRE_SPAWNS = 140;
-const INTERVALO_ESTADO = 1 / 30;
-const INTERVALO_ENTRADA = 1 / 30;
-const INTERVALO_PING = 1;
+import {
+    RADIO_TANQUE,
+    RADIO_ENEMIGO,
+    ESCUDO_RESPAWN,
+    FACTOR_VELOCIDAD_MAXIMA,
+    FACTOR_CADENCIA_MAXIMA,
+    DEMORA_RESPAWN_JUGADOR,
+    MAX_POWER_UPS,
+    INTERVALO_APARICION_ENEMIGO,
+    MARGEN_SPAWN_ENEMIGO,
+    DISTANCIA_MINIMA_SPAWN_JUGADOR,
+    DISTANCIA_MINIMA_ENTRE_SPAWNS,
+    INTERVALO_ESTADO,
+    INTERVALO_ENTRADA,
+    INTERVALO_PING,
+    UMBRAL_BUFFER_ESTADO,
+    MAX_ENTRADAS_DRENADAS_POR_FRAME,
+    UMBRAL_SIN_ESTADO_S
+} from './reglasPartida.js';
+import { crearSnapshotPartida } from '../../infraestructura/red/snapshotPartida.js';
+import {
+    ajustarIaEnemigo,
+    cantidadEnemigosConDificultad,
+    normalizarDificultad,
+    perfilDificultad
+} from '../../dominio/servicios/dificultad.js';
 
-/**
- * Controlador de partida: une la vista (Phaser) con el dominio (Tanque,
- * EnemigoIA, Bala, Muro, GestorOleadas, MejorasTanque) y los adaptadores de
- * entrada, colisiones y efectos.
- *
- * Mantiene el estado de la partida (jugando, pausa, menú, intermedio entre
- * oleadas, derrota o victoria) y delega las reglas en el dominio.
- */
 export class ControladorPartida {
     #escena;
     #nivel;
@@ -92,8 +95,11 @@ export class ControladorPartida {
     #entradaTactil;
     #joystickMovimiento;
     #joystickApuntado;
+    #botonDisparo;
+    #pulsador;
+    #modoApuntado;
+    #anguloInvitado;
     #anguloApuntado;
-    #anguloPuntero;
     #contenedor;
     #cuerpo;
     #canon;
@@ -104,6 +110,7 @@ export class ControladorPartida {
     #muros;
     #enemigos;
     #modo;
+    #marcadorTutorial;
     #modoSolicitado;
     #powerUps;
     #puntuacion;
@@ -118,12 +125,22 @@ export class ControladorPartida {
     #entradaRemota;
     #hudRemoto;
     #balasRemotas;
+    #interpolacion;
+    #balasSnapshot;
+    #tiempoDesdeSnapshot;
     #colaEnemigos;
     #tiempoAparicionEnemigo;
     #firmaPowerUpsRemotos;
     #tiempoEnvioEstado;
     #tiempoEnvioEntrada;
     #secuenciaEntrada;
+    #secuenciaEntradaRecibida;
+    #secuenciaEntradaAplicada;
+    #colaEntradaRemota;
+    #bufferEntradasPropias;
+    #ultimoSnapshotT;
+    #dtAcumuladoEntrada;
+    #controladorVisibilidad;
     #tiempoPing;
     #latencia;
     #manejadoresRed;
@@ -136,14 +153,22 @@ export class ControladorPartida {
     #recargaHudActiva;
     #recargarPendiente;
     #disparoPuntero;
-    #redDiferida;
+    #dificultad;
+    #ajustes;
+    #reconectando;
 
-    constructor(escena, nivel = null, audio = null, modo = 'supervivencia', opciones = {}) {
+    constructor(escena, nivel = null, audio = null, modo = 'supervivencia', dificultad = null, opciones = {}) {
         this.#escena = escena;
+        this.#modoApuntado = normalizarModoApuntado(opciones?.apuntado);
+        this.#pulsador = new PulsadorDisparo();
+        this.#botonDisparo = null;
+        this.#anguloInvitado = null;
         this.#audio = audio;
-        this.#redDiferida = Boolean(opciones?.redDiferida);
-        this.#modoSolicitado = modo === 'duelo'
-            ? 'duelo'
+        this.#dificultad = normalizarDificultad(dificultad);
+        this.#ajustes = perfilDificultad(this.#dificultad);
+        this.#marcadorTutorial = null;
+        this.#modoSolicitado = modo === 'duelo' || modo === 'tutorial'
+            ? modo
             : (modo === 'coop'
                 ? 'coop'
                 : (modo === 'online-host' || modo === 'online-invitado'
@@ -157,14 +182,25 @@ export class ControladorPartida {
         this.#hudRemoto = null;
         this.#balasRemotas = [];
         this.#colaEnemigos = [];
+        this.#interpolacion = new InterpolacionRemota();
+        this.#balasSnapshot = [];
+        this.#tiempoDesdeSnapshot = 0;
         this.#tiempoAparicionEnemigo = 0;
         this.#firmaPowerUpsRemotos = '';
         this.#tiempoEnvioEstado = 0;
         this.#tiempoEnvioEntrada = 0;
         this.#secuenciaEntrada = 0;
+        this.#secuenciaEntradaRecibida = 0;
+        this.#secuenciaEntradaAplicada = 0;
+        this.#colaEntradaRemota = new ColaEntradaRemota();
+        this.#bufferEntradasPropias = [];
+        this.#ultimoSnapshotT = 0;
+        this.#dtAcumuladoEntrada = 0;
+        this.#controladorVisibilidad = null;
         this.#tiempoPing = 0;
         this.#latencia = 0;
         this.#manejadoresRed = null;
+        this.#reconectando = false;
         this.#eventoOleada = null;
         this.#avisoOleadaPendiente = null;
         this.#ultimaOleadaIniciada = 0;
@@ -185,7 +221,6 @@ export class ControladorPartida {
         this.#joystickMovimiento = null;
         this.#joystickApuntado = null;
         this.#anguloApuntado = null;
-        this.#anguloPuntero = null;
         this.#contenedor = null;
         this.#cuerpo = null;
         this.#canon = null;
@@ -218,29 +253,29 @@ export class ControladorPartida {
 
         const enemigosIniciales = this.#modo.iniciar(this.#contextoModo());
         if (enemigosIniciales.length > 0) {
-            // Pasa por la misma ruta que las demás oleadas para aplicar
-            // escalado de co-op y recarga inicial.
             this.#iniciarOleada(enemigosIniciales);
         }
 
-        // En la sala previa, el canal le pertenece a SalaSesion: la partida
-        // registra sus manejadores recién cuando la escena arranca a jugar.
-        if (!this.#redDiferida) {
-            this.#registrarRed();
-        }
+        this.#registrarRed();
     }
 
     #crearModo() {
-        if (this.#modoSolicitado === 'duelo') {
-            return new ReglasDuelo();
+        if (this.#modoSolicitado === 'tutorial') {
+            this.#marcadorTutorial = new MarcadorTutorial(this.#escena);
+            return new ReglasTutorial({ mundo: { ancho: ANCHO_MUNDO, alto: ALTO_MUNDO } });
         }
-        return new ReglasSupervivencia(this.#nivel.oleadas);
+        if (this.#modoSolicitado === 'duelo') {
+            return new ReglasDuelo({
+                vidasIniciales: this.#ajustes.vidasJugadorDuelo,
+                vidasEnemigo: this.#ajustes.vidasEnemigoDuelo,
+                intervaloPowerUp: this.#ajustes.intervaloPowerUp
+            });
+        }
+        return new ReglasSupervivencia(this.#nivel.oleadas, {
+            intervaloPowerUp: this.#ajustes.intervaloPowerUp
+        });
     }
 
-    /**
-     * Operaciones que los modos pueden pedirle al mundo.
-     * @returns {object}
-     */
     #contextoModo() {
         return {
             jugador: this.#tanque,
@@ -314,7 +349,6 @@ export class ControladorPartida {
         this.#crearJoysticks();
 
         if (this.#rolRed) {
-            // En red cada dispositivo juega con su propio teclado/táctil.
             this.#entradaTeclado = new EntradaTeclado(MAPEO_COMPLETO);
             this.#entradaTactil = new EntradaTactil();
 
@@ -332,32 +366,71 @@ export class ControladorPartida {
         }
     }
 
-    /**
-     * Joysticks táctiles: el izquierdo orienta y avanza el tanque hacia donde
-     * se inclina el dedo, y el derecho apunta la torreta y dispara al empujarlo
-     * hacia el borde (Twin-Stick). Si los elementos no existen (por ejemplo en
-     * las pruebas), no falla.
-     */
     #crearJoysticks() {
         const movimiento = document.getElementById('joystick-movimiento');
         const apuntado = document.getElementById('joystick-apuntado');
 
         this.#joystickMovimiento = movimiento ? new JoystickTactil(movimiento) : null;
         this.#joystickApuntado = apuntado
-            ? new JoystickTactil(apuntado, { apuntado: true })
+            ? new JoystickTactil(apuntado, { apuntado: true, dispara: false })
             : null;
+
+        const boton = document.getElementById('boton-disparo');
+        this.#botonDisparo = boton ? new BotonDisparo(boton, this.#pulsador) : null;
+        this.#aplicarClaseApuntado();
+    }
+
+    get modoApuntado() {
+        return this.#modoApuntado;
+    }
+
+    cambiarModoApuntado(modo) {
+        this.#modoApuntado = normalizarModoApuntado(modo, this.#modoApuntado === 'auto');
+        this.#anguloInvitado = null;
+        this.#anguloApuntado = null;
+        this.#aplicarClaseApuntado();
+    }
+
+    #aplicarClaseApuntado() {
+        document.querySelector('.contenedor-juego')
+            ?.classList.toggle('apuntado-auto', this.#modoApuntado === 'auto');
+    }
+
+    #spawnTanquePropio() {
+        if (this.#rolRed === 'invitado') {
+            return this.#spawnSegundoJugador();
+        }
+        const base = this.#nivel.jugador;
+        return { x: base.x, y: base.y };
+    }
+
+    #spawnJugador2() {
+        if (this.#rolRed === 'invitado') {
+            const base = this.#nivel.jugador;
+            return { x: base.x, y: base.y };
+        }
+        return this.#spawnSegundoJugador();
+    }
+
+    #spawnSegundoJugador() {
+        const base = this.#nivel.jugador;
+        return {
+            x: Math.min(ANCHO_MUNDO - RADIO_TANQUE, Math.max(RADIO_TANQUE, base.x + 110)),
+            y: base.y
+        };
     }
 
     #crearTanque() {
+        const spawn = this.#spawnTanquePropio();
         this.#tanque = new Tanque({
-            x: this.#nivel.jugador.x,
-            y: this.#nivel.jugador.y,
+            x: spawn.x,
+            y: spawn.y,
             anguloCasco: 0,
             anguloTorreta: 0,
             radio: RADIO_TANQUE,
             limites: { ancho: ANCHO_MUNDO, alto: ALTO_MUNDO },
-            arma: new Arma({ municionMaxima: MUNICION_JUGADOR }),
-            vidaMaxima: 100
+            arma: new Arma({ municionMaxima: this.#ajustes.municionJugador }),
+            vidaMaxima: this.#ajustes.vidaJugador
         });
     }
 
@@ -376,9 +449,9 @@ export class ControladorPartida {
     }
 
     #crearJugador2() {
-        const base = this.#nivel.jugador;
-        const x = Math.min(ANCHO_MUNDO - RADIO_TANQUE, Math.max(RADIO_TANQUE, base.x + 110));
-        const y = base.y;
+        const spawn = this.#spawnJugador2();
+        const x = spawn.x;
+        const y = spawn.y;
 
         const tanque = new Tanque({
             x,
@@ -387,8 +460,8 @@ export class ControladorPartida {
             anguloTorreta: 0,
             radio: RADIO_TANQUE,
             limites: { ancho: ANCHO_MUNDO, alto: ALTO_MUNDO },
-            arma: new Arma({ municionMaxima: MUNICION_JUGADOR }),
-            vidaMaxima: 100,
+            arma: new Arma({ municionMaxima: this.#ajustes.municionJugador }),
+            vidaMaxima: this.#ajustes.vidaJugador,
             id: 'jugador2'
         });
 
@@ -437,8 +510,6 @@ export class ControladorPartida {
                 destruible: tipo.destruible !== false
             });
 
-            // Un prop puede sobrescribir textura y frame del tipo (por ejemplo,
-            // cada celda de un edificio usa un frame distinto de la ciudad).
             const textura = typeof definicion.textura === 'string'
                 ? definicion.textura
                 : tipo.textura;
@@ -464,44 +535,32 @@ export class ControladorPartida {
         camara.setBounds(0, 0, ANCHO_MUNDO, ALTO_MUNDO);
         camara.setRoundPixels(true);
 
-        if (usarCamaraCompartida({
-            hayJugador2: Boolean(this.#jugador2),
-            rolRed: this.#rolRed
-        })) {
-            // Pantalla compartida: la cámara sigue el punto medio y se aleja
-            // para que ambos tanques entren en cuadro.
+        if (this.#jugador2 && !this.#rolRed) {
             this.#puntoCamara = this.#escena.add.container(this.#tanque.x, this.#tanque.y);
-            camara.setZoom(ZOOM_CAMARA_COMPARTIDA);
+            camara.setZoom(0.8);
             camara.startFollow(this.#puntoCamara, true, 0.12, 0.12);
             return;
         }
 
-        // Online: cada cliente sigue su propio tanque.
         camara.startFollow(this.#contenedor, true, 0.12, 0.12);
     }
 
     #iniciarOleada(definiciones) {
-        // Reabastecimiento entre oleadas: la munición sigue siendo limitada
-        // dentro de cada una.
         this.#tanque.arma.recargar(this.#tanque.arma.municionMaxima);
 
         if (this.#jugador2) {
             this.#jugador2.tanque.arma.recargar(this.#jugador2.tanque.arma.municionMaxima);
         }
 
-        // Dificultad creciente: los enemigos de cada oleada salen más rápidos
-        // y con más cadencia, además de ser más numerosos y variados.
         const hud = this.#modo?.obtenerEstadoHud(this.#contextoModo()) ?? {};
         const oleada = hud.oleada ?? 1;
         const totalOleadas = hud.totalOleadas ?? 0;
         const esOleadaJefe = this.#modo?.id === 'supervivencia' &&
             totalOleadas > 0 &&
             oleada >= totalOleadas;
-        const factor = 1 + Math.max(0, oleada - 1) * ESCALA_DIFICULTAD_OLEADA;
+        const factor = 1 + Math.max(0, oleada - 1) * this.#ajustes.escalaOleada;
         const planificadas = this.#escalarSpawns(definiciones, oleada, { esOleadaJefe });
 
-        // Aparición escalonada: uno cada ~1 s para que la oleada no se sienta
-        // como un embudo instantáneo.
         this.#colaEnemigos = planificadas.map((definicion, indice) => ({
             definicion,
             factorDificultad: factor,
@@ -509,7 +568,6 @@ export class ControladorPartida {
         }));
         this.#tiempoAparicionEnemigo = 0;
 
-        // El gestor de oleadas del modo cuenta los enemigos realmente creados.
         this.#modo?.ajustarEnemigosOleada?.(this.#colaEnemigos.length);
 
         if (oleada > this.#ultimaOleadaIniciada) {
@@ -525,39 +583,23 @@ export class ControladorPartida {
         }
     }
 
-    /**
-     * Decide cuántos enemigos tiene la oleada y completa los spawns.
-     *
-     * En supervivencia (individual o co-op) la cantidad escala por oleada y se
-     * completa con el pool del nivel y variantes validadas. En duelo no se
-     * escala: la IA es una sola.
-     *
-     * @param {Array<object>} definiciones
-     * @param {number} oleada
-     * @param {{esOleadaJefe?: boolean}} opciones
-     * @returns {Array<object>}
-     */
     #escalarSpawns(definiciones, oleada = 1, { esOleadaJefe = false } = {}) {
-        if (this.#modo?.id === 'duelo') {
+        if (this.#modo?.id === 'duelo' || this.#modo?.id === 'tutorial') {
             return Array.isArray(definiciones) ? [...definiciones] : [];
         }
 
-        const objetivo = objetivoEnemigosOleada(oleada, this.#cantidadJugadores);
+        const objetivo = cantidadEnemigosConDificultad(
+            objetivoEnemigosOleada(oleada, this.#cantidadJugadores),
+            this.#dificultad
+        );
 
         return completarSpawns(definiciones, {
-            // La oleada del jefe recorta escoltas: el jefe ya concentra la presión.
             objetivo: esOleadaJefe ? Math.min(objetivo, ENEMIGOS_OLEADA_JEFE) : objetivo,
             puntosSpawn: this.#nivel.puntosSpawn,
             crearVariante: (lista) => this.#crearVarianteSpawn(lista)
         });
     }
 
-    /**
-     * Genera un punto de aparición extra, lejos del spawn de los jugadores, sin
-     * chocar con muros activos y separado de los spawns ya planificados.
-     * @param {Array<{x: number, y: number}>} listaActual
-     * @returns {{x: number, y: number, angulo: number}|null}
-     */
     #crearVarianteSpawn(listaActual = []) {
         const margen = MARGEN_SPAWN_ENEMIGO;
         const radio = RADIO_ENEMIGO;
@@ -603,10 +645,6 @@ export class ControladorPartida {
         return null;
     }
 
-    /**
-     * Suelta de a un enemigo pendiente por segundo.
-     * @param {number} dt
-     */
     #actualizarAparicionEnemigos(dt) {
         if (this.#colaEnemigos.length === 0) {
             return;
@@ -629,7 +667,7 @@ export class ControladorPartida {
             : 1;
         const perfil = ARQUETIPOS_ENEMIGOS[arquetipo] ?? ARQUETIPOS_ENEMIGOS.estandar;
         const factorVelocidad = Math.min(FACTOR_VELOCIDAD_MAXIMA, factor);
-        // El jefe ya viene balanceado de fábrica: no hereda el factor de oleada.
+
         const factorCadencia = arquetipo === 'jefe'
             ? 1
             : Math.min(FACTOR_CADENCIA_MAXIMA, factor);
@@ -641,15 +679,15 @@ export class ControladorPartida {
             anguloTorreta: angulo,
             radio: RADIO_ENEMIGO,
             limites: { ancho: ANCHO_MUNDO, alto: ALTO_MUNDO },
-            velocidadMaxima: 150 * perfil.velocidad * factorVelocidad,
+            velocidadMaxima: 150 * perfil.velocidad * factorVelocidad * this.#ajustes.velocidadEnemigo,
             giroCasco: perfil.giroCasco,
-            vidaMaxima: perfil.vida,
+            vidaMaxima: Math.round(perfil.vida * this.#ajustes.vidaEnemigo),
             blindaje: perfil.blindaje,
             id: 'enemigo',
             arma: new Arma({
                 municionMaxima: 100,
-                cadencia: perfil.cadencia / factorCadencia,
-                danio: perfil.danio,
+                cadencia: perfil.cadencia / (factorCadencia * this.#ajustes.cadenciaEnemigo),
+                danio: perfil.danio * this.#ajustes.danioEnemigo,
                 velocidadBala: perfil.velocidadBala
             })
         });
@@ -657,7 +695,7 @@ export class ControladorPartida {
         const ia = new EnemigoIA({
             tanque,
             origenPatrulla: { x, y },
-            ...perfil.ia
+            ...ajustarIaEnemigo(perfil.ia, this.#dificultad)
         });
         const casoDisparo = new Disparar({ tanque });
 
@@ -695,16 +733,18 @@ export class ControladorPartida {
         });
     }
 
-    // ------------------------------------------------------------------
-    // Estado de la partida
-    // ------------------------------------------------------------------
+    get reconectando() {
+        return this.#reconectando;
+    }
 
-    /** @returns {'menu'|'jugando'|'pausa'|'intermedio'|'derrota'|'victoria'} */
+    get dificultad() {
+        return this.#dificultad;
+    }
+
     get estadoJuego() {
         return this.#estado;
     }
 
-    /** Pausa la partida si está en curso. */
     pausar() {
         if (this.#estado !== 'jugando') {
             return false;
@@ -715,20 +755,20 @@ export class ControladorPartida {
         this.#recargaHudActiva = false;
         this.#recargarPendiente = false;
         this.#disparoPuntero = false;
+        this.#pulsador.reiniciar();
         return true;
     }
 
-    /** Reanuda la partida pausada. */
     reanudar() {
         if (this.#estado !== 'pausa') {
             return false;
         }
         this.#estado = 'jugando';
+        this.#descartarEntradasRemotas();
         this.#intentoDisparoSinMunicionAnterior = false;
         return true;
     }
 
-    /** Deja la partida en modo menú principal. */
     irAlMenu() {
         this.#estado = 'menu';
         this.#avisoSinMunicionPendiente = false;
@@ -736,13 +776,9 @@ export class ControladorPartida {
         this.#recargaHudActiva = false;
         this.#recargarPendiente = false;
         this.#disparoPuntero = false;
+        this.#pulsador.reiniciar();
     }
 
-    /**
-     * Aplica una mejora al tanque durante el intermedio entre oleadas.
-     * @param {string} tipo
-     * @returns {boolean} true si se aplicó
-     */
     aplicarMejora(tipo) {
         if (this.#estado !== 'intermedio' || !this.#modo) {
             return false;
@@ -750,10 +786,6 @@ export class ControladorPartida {
         return this.#modo.aplicarMejora(tipo, this.#contextoModo());
     }
 
-    /**
-     * Arranca la oleada pendiente después de elegir una mejora.
-     * @returns {boolean} true si arrancó una nueva oleada
-     */
     continuarSiguienteOleada() {
         if (this.#estado !== 'intermedio' || !this.#modo) {
             return false;
@@ -762,26 +794,31 @@ export class ControladorPartida {
         const continuo = this.#modo.continuar(this.#contextoModo());
         if (continuo) {
             this.#estado = 'jugando';
+            this.#descartarEntradasRemotas();
         }
         return continuo;
     }
 
-    /**
-     * Opciones de mejora que la interfaz debe ofrecer.
-     * @returns {Array<{tipo: string, nombre: string, descripcion: string, nivel: number, maximo: number}>}
-     */
+    #descartarEntradasRemotas() {
+        const descartadas = this.#colaEntradaRemota.drenar();
+        for (const item of descartadas) {
+            if (Number.isInteger(item.secuencia) && item.secuencia >= 0) {
+                const secuencia = Math.max(
+                    this.#secuenciaEntradaRecibida,
+                    this.#secuenciaEntradaAplicada,
+                    item.secuencia
+                );
+                this.#secuenciaEntradaRecibida = secuencia;
+                this.#secuenciaEntradaAplicada = secuencia;
+            }
+        }
+        this.#colaEntradaRemota.vaciar();
+    }
+
     obtenerOpcionesMejora() {
         return this.#modo ? this.#modo.obtenerOpcionesMejora() : [];
     }
 
-    // ------------------------------------------------------------------
-    // Ciclo de juego
-    // ------------------------------------------------------------------
-
-    /**
-     * Avanza un frame de juego.
-     * @param {number} dt segundos
-     */
     actualizar(dt) {
         if (!this.#tanque || this.#estado !== 'jugando') {
             return;
@@ -789,23 +826,16 @@ export class ControladorPartida {
 
         this.#avisoSinMunicionPendiente = false;
 
-        // El apuntado local se calcula siempre: el invitado lo necesita para
-        // mandar su intención de torreta al anfitrión.
-        this.#aplicarApuntadoJoystick(dt);
-
         if (this.#rolRed === 'invitado') {
             this.#actualizarInvitado(dt);
             return;
         }
 
-        // El oyente del sonido espacial es el jugador.
         this.#audio?.actualizarEscucha(this.#tanque.x, this.#tanque.y);
 
-        // Recalculamos el mundo cada frame: si la cámara se desplaza, la torreta
-        // sigue apuntando a la misma posición de pantalla del mouse/dedo.
-        this.#aplicarApuntado();
+        this.#apuntarJugador(dt);
 
-        const entradas = this.#fusionarEntradas();
+        const entradas = this.#fusionarEntradas(dt);
         this.#registrarIntentoDisparoSinMunicion(entradas);
         if (entradas.recargar) {
             this.solicitarRecargaManual();
@@ -814,17 +844,29 @@ export class ControladorPartida {
 
         let entradas2 = null;
         if (this.#jugador2) {
+            this.#drenarEntradasRemotas();
+            this.#apuntarJugador2();
             entradas2 = this.#fusionarEntradasJugador2();
-            this.#apuntarJugador2(entradas2);
             if (entradas2.recargar) {
                 this.#jugador2.tanque.arma.iniciarRecargaManual();
             }
             this.#jugador2.tanque.actualizar(dt, entradas2);
+            this.#secuenciaEntradaAplicada = Math.max(
+                this.#secuenciaEntradaAplicada,
+                this.#secuenciaEntradaRecibida
+            );
         }
 
         this.#resolverColisionesTanque();
         this.#actualizarRespawnsJugadores(dt);
         this.#modo?.actualizar(dt, this.#contextoModo());
+        if (this.#marcadorTutorial) {
+            this.#marcadorTutorial.mostrar(this.#modo.objetivoActual(), dt);
+            if (this.#modo.terminado) {
+                this.#marcadorTutorial.ocultar();
+                this.#estado = 'victoria';
+            }
+        }
         this.#actualizarAparicionEnemigos(dt);
         this.#actualizarEnemigos(dt);
         this.#sincronizarVista();
@@ -844,30 +886,72 @@ export class ControladorPartida {
     }
 
     #fusionarEntradasJugador2() {
-        const fuente = this.#entradaRemota ?? this.#entradaJugador2;
-        const teclado = fuente ? fuente.obtenerEstado() : estadoVacio();
+        let teclado = estadoVacio();
+        if (this.#entradaRemota) {
+            if (this.#entradaRemota.estaVigente()) {
+                teclado = this.#entradaRemota.obtenerEstado();
+            }
+        } else if (this.#entradaJugador2) {
+            teclado = this.#entradaJugador2.obtenerEstado();
+        }
         return { ...teclado };
     }
 
-    /**
-     * La torreta del jugador 2 apunta adonde lo pide su entrada (invitado con
-     * joystick o mouse). Si no hay intención, auto-apunta al enemigo más
-     * cercano o acompaña la dirección del casco (teclado).
-     * @param {{apuntado?: number|null}|null} entradas
-     */
-    #apuntarJugador2(entradas = null) {
-        const tanque = this.#jugador2.tanque;
-        const apuntado = entradas?.apuntado;
-
-        if (Number.isFinite(apuntado)) {
-            const radianes = (apuntado * Math.PI) / 180;
-            tanque.apuntarA(
-                tanque.x + Math.sin(radianes) * 100,
-                tanque.y - Math.cos(radianes) * 100
-            );
+    #drenarEntradasRemotas() {
+        const pendientes = this.#colaEntradaRemota.cantidad > MAX_ENTRADAS_DRENADAS_POR_FRAME
+            ? this.#colaEntradaRemota.drenar(MAX_ENTRADAS_DRENADAS_POR_FRAME)
+            : this.#colaEntradaRemota.drenar();
+        if (pendientes.length === 0 || !this.#jugador2) {
             return;
         }
 
+        const tanque = this.#jugador2.tanque;
+        for (const item of pendientes) {
+            if (!tanque.estaDestruido) {
+                tanque.actualizar(item.dt, {
+                    ...item.entrada,
+                    disparar: false,
+                    recargar: false
+                });
+                this.#resolverContraMuros(tanque);
+                if (item.entrada.recargar) {
+                    tanque.arma.iniciarRecargaManual();
+                }
+            }
+            if (Number.isInteger(item.secuencia)) {
+                this.#secuenciaEntradaAplicada = Math.max(
+                    this.#secuenciaEntradaAplicada,
+                    item.secuencia
+                );
+            }
+        }
+    }
+
+    #apuntarJugador(dt) {
+        if (this.#modoApuntado === 'auto') {
+            this.#anguloApuntado = null;
+            this.#apuntarAlMasCercano(this.#tanque);
+            return;
+        }
+        this.#aplicarApuntado();
+        this.#aplicarApuntadoJoystick(dt);
+    }
+
+    #apuntarJugador2() {
+        const tanque = this.#jugador2.tanque;
+        const estado = this.#entradaRemota?.estaVigente()
+            ? this.#entradaRemota.obtenerEstado()
+            : null;
+        const angulo = estado?.angulo;
+        if (Number.isFinite(angulo)) {
+            const punto = puntoEnAngulo(tanque.x, tanque.y, angulo);
+            tanque.apuntarA(punto.x, punto.y);
+            return;
+        }
+        this.#apuntarAlMasCercano(tanque);
+    }
+
+    #apuntarAlMasCercano(tanque) {
         const objetivo = this.#enemigoMasCercano(tanque.x, tanque.y);
 
         if (objetivo) {
@@ -916,30 +1000,42 @@ export class ControladorPartida {
         }
     }
 
-    /**
-     * Actualiza el objetivo de la torreta desde una posición de pantalla.
-     * @param {number} xPantalla
-     * @param {number} yPantalla
-     */
     apuntarA(xPantalla, yPantalla) {
-        if (!this.#tanque || !Number.isFinite(xPantalla) || !Number.isFinite(yPantalla)) {
-            return;
-        }
-
-        const punto = this.#escena.cameras.main.getWorldPoint(xPantalla, yPantalla);
-        const angulo = anguloHacia(this.#tanque.x, this.#tanque.y, punto.x, punto.y);
-        if (angulo !== null) {
-            this.#anguloPuntero = angulo;
-        }
-
-        // El invitado no manda sobre el tanque del host: solo registra su
-        // intención de apuntado para enviarla por la red.
-        if (this.#rolRed === 'invitado') {
+        if (
+            !this.#tanque ||
+            !Number.isFinite(xPantalla) ||
+            !Number.isFinite(yPantalla)
+        ) {
             return;
         }
 
         this.#posicionPuntero = { x: xPantalla, y: yPantalla };
-        this.#aplicarApuntado();
+        if (this.#rolRed !== 'invitado' && this.#modoApuntado === 'manual') {
+            this.#aplicarApuntado();
+        }
+    }
+
+    #anguloDeseadoInvitado() {
+        if (this.#modoApuntado !== 'manual' || !this.#tanque) {
+            return {};
+        }
+
+        const vector = this.#joystickApuntado?.obtenerVector();
+        let direccion = null;
+        if (vector?.activo) {
+            direccion = anguloHacia(0, 0, vector.direccionX ?? vector.x, vector.direccionY ?? vector.y);
+        } else if (this.#posicionPuntero) {
+            const punto = this.#escena.cameras.main.getWorldPoint(
+                this.#posicionPuntero.x,
+                this.#posicionPuntero.y
+            );
+            direccion = anguloHacia(this.#tanque.x, this.#tanque.y, punto.x, punto.y);
+        }
+
+        if (direccion !== null) {
+            this.#anguloInvitado = direccion;
+        }
+        return Number.isFinite(this.#anguloInvitado) ? { angulo: Math.round(this.#anguloInvitado) } : {};
     }
 
     #aplicarApuntado() {
@@ -954,13 +1050,8 @@ export class ControladorPartida {
         this.#tanque.apuntarA(punto.x, punto.y);
     }
 
-    /**
-     * Apuntado con el joystick derecho: la torreta sigue la dirección del
-     * stick con respuesta amortiguada. Al superar el umbral de deflexión se
-     * dispara en esa dirección (Twin-Stick).
-     */
     #aplicarApuntadoJoystick(dt) {
-        if (!this.#tanque) {
+        if (!this.#tanque || this.#rolRed === 'invitado') {
             this.#anguloApuntado = null;
             return;
         }
@@ -981,17 +1072,12 @@ export class ControladorPartida {
                     vector.magnitud ?? 0,
                     dt
                 );
-
-                // El invitado solo calcula su intención: la torreta real la
-                // mueve el anfitrión y vuelve en el snapshot.
-                if (this.#rolRed !== 'invitado') {
-                    const radianes = (this.#anguloApuntado * Math.PI) / 180;
-                    this.#posicionPuntero = null;
-                    this.#tanque.apuntarA(
-                        this.#tanque.x + Math.sin(radianes) * 150,
-                        this.#tanque.y - Math.cos(radianes) * 150
-                    );
-                }
+                const radianes = (this.#anguloApuntado * Math.PI) / 180;
+                this.#posicionPuntero = null;
+                this.#tanque.apuntarA(
+                    this.#tanque.x + Math.sin(radianes) * 150,
+                    this.#tanque.y - Math.cos(radianes) * 150
+                );
             }
             return;
         }
@@ -999,12 +1085,6 @@ export class ControladorPartida {
         this.#anguloApuntado = null;
     }
 
-    /**
-     * Marca el instante en que el jugador intenta disparar sin munición para
-     * que el HUD lo resalte brevemente. Solo avisa en la transición a ese
-     * estado, no en cada frame mientras se mantiene presionado el disparo.
-     * @param {{disparar?: boolean}|null|undefined} entradas
-     */
     #registrarIntentoDisparoSinMunicion(entradas) {
         const intenta = Boolean(entradas?.disparar);
         const sinMunicion = Boolean(this.#tanque) &&
@@ -1017,18 +1097,12 @@ export class ControladorPartida {
         }
 
         if (intentoVacio) {
-            // Aviso persistente: el HUD muestra RECARGANDO... hasta recargar.
             this.#recargaHudActiva = true;
         }
 
         this.#intentoDisparoSinMunicionAnterior = intentoVacio;
     }
 
-    /**
-     * Estado de recarga para el HUD: recarga manual en curso o aviso
-     * persistente tras intentar disparar sin munición.
-     * @returns {boolean}
-     */
     #recargandoHud() {
         const arma = this.#tanque?.arma;
         if (!arma) {
@@ -1042,12 +1116,6 @@ export class ControladorPartida {
         return arma.recargando || (this.#recargaHudActiva && arma.municionActual <= 0);
     }
 
-    /**
-     * Pide la recarga manual rápida del jugador 1 (~1.8 s). En partidas
-     * online el invitado deja una solicitud que se envía con la siguiente
-     * entrada; el anfitrión la aplica sobre el tanque remoto.
-     * @returns {boolean} true si la solicitud se registró o la recarga comenzó
-     */
     solicitarRecargaManual() {
         if (this.#rolRed === 'invitado') {
             this.#recargarPendiente = true;
@@ -1060,21 +1128,17 @@ export class ControladorPartida {
         return this.#tanque.arma.iniciarRecargaManual();
     }
 
-    /**
-     * Mantiene el disparo mientras el botón del mouse está presionado.
-     * La escena lo llama solo para punteros de mouse: en táctil manda el
-     * joystick derecho.
-     */
     presionarDisparoPuntero() {
         this.#disparoPuntero = true;
+        this.#pulsador.presionar();
     }
 
-    /** Suelta el disparo del puntero. */
     soltarDisparoPuntero() {
         this.#disparoPuntero = false;
+        this.#pulsador.soltar();
     }
 
-    #fusionarEntradas() {
+    #fusionarEntradas(dt = 0) {
         const teclado = this.#entradaTeclado
             ? this.#entradaTeclado.obtenerEstado()
             : estadoVacio();
@@ -1084,31 +1148,18 @@ export class ControladorPartida {
         const movimiento = this.#joystickMovimiento
             ? movimientoDesdeVector(this.#joystickMovimiento.obtenerVector())
             : null;
-        const vectorApuntado = this.#joystickApuntado
-            ? this.#joystickApuntado.obtenerVector()
-            : null;
-
         const entrada = {
             adelante: teclado.adelante || tactil.adelante,
             atras: teclado.atras || tactil.atras,
             girarIzquierda: teclado.girarIzquierda || tactil.girarIzquierda,
             girarDerecha: teclado.girarDerecha || tactil.girarDerecha,
-            disparar: teclado.disparar || tactil.disparar || Boolean(vectorApuntado?.disparar) || this.#disparoPuntero,
+            disparar: this.#pulsador.estado(dt, teclado.disparar || tactil.disparar || this.#disparoPuntero),
             recargar: teclado.recargar || tactil.recargar
         };
 
         if (movimiento?.activo) {
             entrada.direccion = movimiento.direccion;
             entrada.intensidad = movimiento.intensidad;
-        }
-
-        // Intención de torreta: joystick derecho si está activo; si no, el
-        // último apuntado con mouse/dedo. El invitado la manda al anfitrión.
-        const apuntado = Number.isFinite(this.#anguloApuntado)
-            ? this.#anguloApuntado
-            : (Number.isFinite(this.#anguloPuntero) ? this.#anguloPuntero : null);
-        if (apuntado !== null) {
-            entrada.apuntado = apuntado;
         }
 
         return entrada;
@@ -1152,11 +1203,10 @@ export class ControladorPartida {
             .map((muro) => muro.entidad);
 
         for (const item of this.#enemigos) {
-            if (item.tanque.estaDestruido) {
+            if (item.tanque.estaDestruido || this.#modo?.enemigosQuietos) {
                 continue;
             }
 
-            // Cada enemigo persigue al jugador más cercano.
             const objetivo = this.#jugadorMasCercano(item.tanque.x, item.tanque.y);
             const contexto = {
                 jugador: { x: objetivo.x, y: objetivo.y },
@@ -1204,7 +1254,6 @@ export class ControladorPartida {
                 item.tanque.detener();
             }
 
-            // El enemigo se aparta del jugador, nunca al revés.
             const correccionJugador = resolverSolapamientoCirculos(item.tanque, this.#tanque);
             if (correccionJugador) {
                 item.tanque.reposicionar(correccionJugador.x, correccionJugador.y);
@@ -1212,7 +1261,6 @@ export class ControladorPartida {
             }
         }
 
-        // Separación entre enemigos para que no se apilen.
         for (let i = 0; i < this.#enemigos.length; i += 1) {
             if (this.#enemigos[i].tanque.estaDestruido) {
                 continue;
@@ -1238,10 +1286,6 @@ export class ControladorPartida {
     }
 
     #sincronizarEnemigos() {
-        // En el invitado suavizamos el salto entre snapshots; el anfitrión
-        // dibuja la posición exacta.
-        const alfa = this.#rolRed === 'invitado' ? 0.5 : 1;
-
         for (const item of this.#enemigos) {
             const { tanque } = item;
 
@@ -1249,8 +1293,7 @@ export class ControladorPartida {
                 continue;
             }
 
-            item.contenedor.x += (tanque.x - item.contenedor.x) * alfa;
-            item.contenedor.y += (tanque.y - item.contenedor.y) * alfa;
+            item.contenedor.setPosition(tanque.x, tanque.y);
             item.cuerpo.setAngle(tanque.anguloCasco);
             item.canon.setAngle(tanque.anguloTorreta);
 
@@ -1258,7 +1301,7 @@ export class ControladorPartida {
             const anchoBarra = item.perfil?.anchoBarra ?? 40;
             const yBarra = item.arquetipo === 'jefe' ? -46 : -36;
 
-            item.barra.setPosition(item.contenedor.x, item.contenedor.y);
+            item.barra.setPosition(tanque.x, tanque.y);
             item.barra.clear();
             item.barra.fillStyle(0x0b1220, 0.8);
             item.barra.fillRect(-anchoBarra / 2, yBarra, anchoBarra, 5);
@@ -1289,21 +1332,12 @@ export class ControladorPartida {
     #sincronizarVista() {
         this.#contenedor.setPosition(this.#tanque.x, this.#tanque.y);
 
-        // Los assets originales apuntan hacia arriba: 0° de dominio = 0° de Phaser.
         this.#cuerpo.setAngle(this.#tanque.anguloCasco);
         this.#canon.setAngle(this.#tanque.anguloTorreta);
 
         if (this.#jugador2) {
             const { tanque, contenedor, cuerpo, canon } = this.#jugador2;
-
-            if (this.#rolRed === 'invitado') {
-                // Suavizado del tanque remoto entre snapshots.
-                contenedor.x += (tanque.x - contenedor.x) * 0.4;
-                contenedor.y += (tanque.y - contenedor.y) * 0.4;
-            } else {
-                contenedor.setPosition(tanque.x, tanque.y);
-            }
-
+            contenedor.setPosition(tanque.x, tanque.y);
             cuerpo.setAngle(tanque.anguloCasco);
             canon.setAngle(tanque.anguloTorreta);
         }
@@ -1318,9 +1352,10 @@ export class ControladorPartida {
         if (balas.length === 0) {
             return;
         }
+        this.#pulsador.confirmar();
 
         const principal = balas[0];
-        // Destello en la boca del cañón: referencia visual inmediata del disparo.
+
         this.#efectos.crearDestelloDisparo(principal.x, principal.y, principal.angulo);
         this.#audio?.disparo(principal.x, principal.y);
 
@@ -1456,12 +1491,6 @@ export class ControladorPartida {
         this.#detonarCadena([muro], bala.duenoId);
     }
 
-    /**
-     * Procesa la destrucción de muros y sus explosiones en cadena.
-     * Los barriles rojos dañan el área y pueden encadenar otros muros.
-     * @param {Array<{entidad: object, sprite: object|null}>} murosIniciales
-     * @param {string|null} duenoId dueño de la bala que inició la cadena
-     */
     #detonarCadena(murosIniciales, duenoId = null) {
         const cola = [...murosIniciales];
         let pasos = 0;
@@ -1523,7 +1552,6 @@ export class ControladorPartida {
             }
         }
 
-        // Sobre una copia: el arreglo cambia cuando muere un enemigo.
         for (const item of [...this.#enemigos]) {
             if (item.tanque.estaDestruido) {
                 continue;
@@ -1589,8 +1617,7 @@ export class ControladorPartida {
             return;
         }
 
-        // +4 balas al tanque que provocó la baja (el enemigo no recibe nada).
-        recompensarBaja(duenoId, this.#tanquesJugadores());
+        recompensarBaja(duenoId, this.#tanquesJugadores(), this.#ajustes.balasPorBaja);
 
         item.contenedor.destroy();
         item.barra.destroy();
@@ -1664,7 +1691,7 @@ export class ControladorPartida {
             return;
         }
 
-        const spawn = this.#nivel.jugador;
+        const spawn = this.#spawnTanquePropio();
         this.#tanque.revivir(spawn.x, spawn.y);
         this.#tanque.activarEscudo(ESCUDO_RESPAWN);
         this.#contenedor.setVisible(true);
@@ -1676,9 +1703,9 @@ export class ControladorPartida {
             return;
         }
 
-        const base = this.#nivel.jugador;
-        const x = Math.min(ANCHO_MUNDO - RADIO_TANQUE, Math.max(RADIO_TANQUE, base.x + 110));
-        const y = base.y;
+        const spawn = this.#spawnJugador2();
+        const x = spawn.x;
+        const y = spawn.y;
 
         this.#jugador2.tanque.revivir(x, y);
         this.#jugador2.tanque.activarEscudo(ESCUDO_RESPAWN);
@@ -1711,12 +1738,6 @@ export class ControladorPartida {
         return this.#crearPowerUpVisual({ tipo, x: posicion.x, y: posicion.y });
     }
 
-    /**
-     * Crea la entidad y su visual. No valida posición ni tope: eso lo decide
-     * quien llama (aparición local o snapshot de red).
-     * @param {{tipo: string, x: number, y: number}} datos
-     * @returns {PowerUp}
-     */
     #crearPowerUpVisual({ tipo, x, y }) {
         const entidad = new PowerUp({ tipo, x, y });
         const visual = POWER_UPS_VISUALES[entidad.tipo] ?? POWER_UPS_VISUALES.vida;
@@ -1828,11 +1849,6 @@ export class ControladorPartida {
         }
     }
 
-    /**
-     * Primer tanque de jugador vivo que toca el power-up.
-     * @param {{x: number, y: number, radio: number}} entidad
-     * @returns {{tanque: object, esJugador2: boolean}|null}
-     */
     #tanqueQueRecoge(entidad) {
         for (const candidato of this.#candidatosJugadores()) {
             if (!candidato.tanque || candidato.tanque.estaDestruido) {
@@ -1846,22 +1862,61 @@ export class ControladorPartida {
         return null;
     }
 
-    // ------------------------------------------------------------------
-    // Red P2P
-    // ------------------------------------------------------------------
-
     #registrarRed() {
         if (!this.#rolRed) {
             return;
         }
 
         this.#manejadoresRed = {
-            alConectar: () => {},
-            alDesconectar: () => this.#alPerderConexion(),
+            alConectar: () => {
+                this.#reconectando = false;
+            },
+            alReconectando: () => {
+                this.#reconectando = true;
+                this.#entradaRemota?.actualizar(null);
+                this.#colaEntradaRemota.vaciar();
+                this.#ultimoSnapshotT = 0;
+            },
+            alDesconectar: () => {
+                this.#reconectando = false;
+                this.#alPerderConexion();
+            },
             alRecibir: (mensaje) => this.#recibirMensaje(mensaje)
         };
 
         registrarAcciones(this.#manejadoresRed);
+        this.#registrarVisibilidadRed();
+    }
+
+    #registrarVisibilidadRed() {
+        if (!this.#rolRed || typeof document === 'undefined') {
+            return;
+        }
+
+        this.#controladorVisibilidad = new AbortController();
+        document.addEventListener('visibilitychange', () => this.#alCambiarVisibilidad(), {
+            signal: this.#controladorVisibilidad.signal
+        });
+    }
+
+    #alCambiarVisibilidad() {
+        if (!this.#rolRed) {
+            return;
+        }
+
+        if (document.hidden) {
+            if (this.#rolRed === 'invitado') {
+                this.#enviarLiberacionEntrada();
+            } else {
+                this.#entradaRemota?.actualizar(null);
+            }
+            return;
+        }
+
+        if (this.#rolRed === 'invitado') {
+            this.#tiempoEnvioEntrada = 0;
+            this.#dtAcumuladoEntrada = 0;
+        }
     }
 
     #recibirMensaje(mensaje) {
@@ -1869,15 +1924,10 @@ export class ControladorPartida {
             return;
         }
 
-        if (!esVersionCompatible(mensaje)) {
-            console.warn('Mensaje de red con una versión de protocolo incompatible; se ignora.');
-            return;
-        }
-
         switch (mensaje.tipo) {
             case TIPOS_MENSAJE.ENTRADA:
                 if (this.#rolRed === 'host') {
-                    this.#entradaRemota?.actualizar(mensaje.entrada);
+                    this.#recibirEntradaRemota(mensaje);
                 }
                 break;
             case TIPOS_MENSAJE.ESTADO:
@@ -1898,6 +1948,27 @@ export class ControladorPartida {
         }
     }
 
+    #recibirEntradaRemota(mensaje) {
+        const ahora = Date.now();
+        const oculto = typeof document !== 'undefined' && document.hidden;
+        if (oculto || this.#estado !== 'jugando') {
+            this.#colaEntradaRemota.encolar({
+                secuencia: mensaje.secuencia,
+                dt: mensaje.dt,
+                entrada: mensaje.entrada
+            }, ahora);
+            return;
+        }
+
+        this.#entradaRemota?.actualizar(mensaje.entrada, ahora);
+        if (Number.isInteger(mensaje.secuencia) && mensaje.secuencia >= 0) {
+            this.#secuenciaEntradaRecibida = Math.max(
+                this.#secuenciaEntradaRecibida,
+                mensaje.secuencia
+            );
+        }
+    }
+
     #alPerderConexion() {
         if (this.#estado === 'derrota' || this.#estado === 'victoria') {
             return;
@@ -1908,59 +1979,132 @@ export class ControladorPartida {
     }
 
     #actualizarInvitado(dt) {
-        const entradas = this.#fusionarEntradas();
+        const entradas = this.#fusionarEntradas(dt);
         this.#registrarIntentoDisparoSinMunicion(entradas);
-        this.#predecirJugadorLocal(dt, entradas);
+        this.#predecirMovimientoPropio(dt, entradas);
 
-        this.#tiempoEnvioEntrada += dt;
+        const dtSeguro = Number.isFinite(dt) && dt > 0 ? dt : 0;
+        this.#tiempoEnvioEntrada += dtSeguro;
+        this.#dtAcumuladoEntrada += dtSeguro;
+        const sinEstado = this.#tiempoDesdeSnapshot > UMBRAL_SIN_ESTADO_S;
         if (this.#tiempoEnvioEntrada >= INTERVALO_ENTRADA) {
             this.#tiempoEnvioEntrada = 0;
-            this.#secuenciaEntrada += 1;
-            obtenerSesion().canal?.enviar(crearMensaje(TIPOS_MENSAJE.ENTRADA, {
-                secuencia: this.#secuenciaEntrada,
-                entrada: {
+            const dtEntrada = Math.min(
+                DT_MAXIMO_ENTRADA,
+                Math.max(0, this.#dtAcumuladoEntrada)
+            );
+            this.#dtAcumuladoEntrada = 0;
+            if (!sinEstado) {
+                this.#secuenciaEntrada += 1;
+                const entrada = {
                     ...entradas,
+                    ...this.#anguloDeseadoInvitado(),
                     recargar: entradas.recargar || this.#recargarPendiente
-                }
-            }));
-            this.#recargarPendiente = false;
+                };
+                this.#registrarEntradaPropia(this.#secuenciaEntrada, dtEntrada, entrada);
+                obtenerSesion().canal?.enviar(crearMensaje(TIPOS_MENSAJE.ENTRADA, {
+                    secuencia: this.#secuenciaEntrada,
+                    dt: dtEntrada,
+                    entrada
+                }));
+                this.#recargarPendiente = false;
+            }
         }
 
         this.#actualizarPing(dt);
+        this.#interpolacion.avanzar(dt);
+        this.#tiempoDesdeSnapshot += dt;
+        this.#moverBalasRemotas();
         this.#actualizarCamara2P();
         this.#sincronizarVista();
     }
 
-    /**
-     * Predicción local del tanque del invitado.
-     *
-     * Se simula con la misma física que el anfitrión y la entrada local, para
-     * que el tanque responda sin esperar el RTT. La posición autorizada llega
-     * por snapshot y se corrige de forma suave.
-     * @param {number} dt
-     * @param {object} entradas
-     */
-    #predecirJugadorLocal(dt, entradas) {
-        const tanque = this.#tanque;
-        if (!tanque || tanque.estaDestruido) {
+    #predecirMovimientoPropio(dt, entradas) {
+        if (!this.#tanque || this.#tanque.estaDestruido || this.#reconectando) {
+            return;
+        }
+        this.#tanque.actualizar(dt, { ...entradas, disparar: false, recargar: false });
+        this.#resolverContraMuros(this.#tanque);
+    }
+
+    #reconciliarTanquePropio(datos, secuenciaEntrada) {
+        if (Number.isInteger(secuenciaEntrada) && secuenciaEntrada >= 0 && this.#tanque) {
+            this.#reconciliarConAcuse(datos, secuenciaEntrada);
             return;
         }
 
-        if (Number.isFinite(entradas.apuntado)) {
-            const radianes = (entradas.apuntado * Math.PI) / 180;
-            tanque.apuntarA(
-                tanque.x + Math.sin(radianes) * 100,
-                tanque.y - Math.cos(radianes) * 100
-            );
-        } else {
-            // Sin intención de apuntado, replica el auto-apuntado del anfitrión.
-            const objetivo = this.#enemigoMasCercano(tanque.x, tanque.y);
-            if (objetivo) {
-                tanque.apuntarA(objetivo.x, objetivo.y);
+        const tanque = this.#tanque;
+        const correccion = calcularCorreccion(tanque, datos);
+        const casco = Number.isFinite(datos.casco) ? datos.casco : tanque.anguloCasco;
+        tanque.sincronizar({
+            x: correccion.x,
+            y: correccion.y,
+            anguloCasco: correccion.salto ? casco : tanque.anguloCasco,
+            anguloTorreta: Number.isFinite(datos.torreta) ? datos.torreta : tanque.anguloTorreta,
+            vidaActual: Number.isFinite(datos.vida) ? datos.vida : tanque.vidaActual
+        });
+    }
+
+    #reconciliarConAcuse(datos, secuenciaEntrada) {
+        const tanque = this.#tanque;
+        const { pendientes, cubre } = entradasPendientes(
+            this.#bufferEntradasPropias,
+            secuenciaEntrada
+        );
+
+        tanque.sincronizar({
+            x: datos.x,
+            y: datos.y,
+            anguloCasco: datos.casco,
+            anguloTorreta: datos.torreta,
+            vidaActual: datos.vida
+        });
+
+        if (cubre && !tanque.estaDestruido) {
+            for (const item of pendientes) {
+                tanque.actualizar(item.dt, {
+                    ...item.entrada,
+                    disparar: false,
+                    recargar: false
+                });
+                this.#resolverContraMuros(tanque);
             }
         }
 
-        tanque.actualizar(dt, entradas);
+        this.#bufferEntradasPropias = this.#bufferEntradasPropias.filter(
+            (item) => Number.isInteger(item.secuencia) && item.secuencia > secuenciaEntrada
+        );
+    }
+
+    #registrarEntradaPropia(secuencia, dt, entrada) {
+        this.#bufferEntradasPropias.push({
+            secuencia,
+            dt,
+            entrada: { ...entrada }
+        });
+        if (this.#bufferEntradasPropias.length > MAX_ENTRADAS_REMOTAS) {
+            this.#bufferEntradasPropias.shift();
+        }
+    }
+
+    #enviarLiberacionEntrada() {
+        this.#tiempoEnvioEntrada = 0;
+        this.#dtAcumuladoEntrada = 0;
+        this.#secuenciaEntrada += 1;
+        const entrada = estadoVacio();
+        this.#registrarEntradaPropia(this.#secuenciaEntrada, 0, entrada);
+        obtenerSesion().canal?.enviar(crearMensaje(TIPOS_MENSAJE.ENTRADA, {
+            secuencia: this.#secuenciaEntrada,
+            dt: 0,
+            entrada
+        }));
+    }
+
+    #moverBalasRemotas() {
+        this.#balasSnapshot.forEach((bala, indice) => {
+            const posicion = posicionBalaExtrapolada(bala, this.#tiempoDesdeSnapshot);
+            this.#balasRemotas[indice]?.setPosition(posicion.x, posicion.y);
+        });
     }
 
     #actualizarAnfitrion(dt) {
@@ -1970,9 +2114,14 @@ export class ControladorPartida {
         if (this.#tiempoEnvioEstado < INTERVALO_ESTADO) {
             return;
         }
+
+        const canal = obtenerSesion().canal;
+        if ((canal?.presionEnvio?.() ?? 0) > UMBRAL_BUFFER_ESTADO) {
+            return;
+        }
         this.#tiempoEnvioEstado = 0;
 
-        obtenerSesion().canal?.enviar(crearMensaje(TIPOS_MENSAJE.ESTADO, {
+        canal?.enviar(crearMensaje(TIPOS_MENSAJE.ESTADO, {
             estado: this.#crearSnapshot()
         }));
     }
@@ -1986,63 +2135,20 @@ export class ControladorPartida {
         obtenerSesion().canal?.enviar(crearMensaje(TIPOS_MENSAJE.PING, { t: Date.now() }));
     }
 
-    /**
-     * Snapshot compacto del mundo para el invitado.
-     * @returns {object}
-     */
     #crearSnapshot() {
-        const jugadores = this.#candidatosJugadores()
-            .map((candidato) => snapshotJugador(candidato.tanque));
-
-        const enemigos = this.#enemigos
-            .filter((item) => !item.tanque.estaDestruido)
-            .map((item) => snapshotEnemigo(item));
-
-        const balas = this.#balas.map((item) => ({
-            x: redondear(item.entidad.x),
-            y: redondear(item.entidad.y),
-            angulo: redondear(item.entidad.angulo),
-            enemiga: item.entidad.duenoId === 'enemigo'
-        }));
-
-        const powerUps = this.#powerUps.map((item) => ({
-            tipo: item.entidad.tipo,
-            x: redondear(item.entidad.x),
-            y: redondear(item.entidad.y)
-        }));
-
-        const hudModo = this.#modo
-            ? this.#modo.obtenerEstadoHud(this.#contextoModo())
-            : {};
-
-        const murosActivos = [];
-        this.#muros.forEach((item, indice) => {
-            if (item.entidad.activo) {
-                murosActivos.push(indice);
-            }
+        return crearSnapshotPartida({
+            jugadores: this.#candidatosJugadores().map((candidato) => candidato.tanque),
+            enemigos: this.#enemigos,
+            balas: this.#balas.map((item) => item.entidad),
+            powerUps: this.#powerUps.map((item) => item.entidad),
+            muros: this.#muros.map((item) => item.entidad),
+            hudModo: this.#modo ? this.#modo.obtenerEstadoHud(this.#contextoModo()) : {},
+            puntuacion: this.#puntuacion,
+            latencia: this.#latencia,
+            eventoOleada: this.#eventoOleada,
+            secuenciaEntrada: this.#secuenciaEntradaAplicada,
+            estadoPartida: this.#estado
         });
-
-        const snapshot = {
-            t: Date.now(),
-            jugadores,
-            enemigos,
-            balas,
-            powerUps,
-            murosActivos,
-            hud: {
-                oleada: hudModo.oleada ?? 0,
-                total: hudModo.totalOleadas ?? 0,
-                restantes: hudModo.enemigosRestantes ?? 0,
-                puntuacion: this.#puntuacion,
-                latencia: this.#latencia
-            }
-        };
-
-        if (this.#eventoOleada) {
-            snapshot.eventoOleada = { ...this.#eventoOleada };
-        }
-
-        return snapshot;
     }
 
     #aplicarSnapshot(estado) {
@@ -2050,7 +2156,21 @@ export class ControladorPartida {
             return;
         }
 
-        const orden = ordenarJugadoresRemotos(this.#candidatosJugadores(), this.#rolRed);
+        if (estado.t <= this.#ultimoSnapshotT) {
+            return;
+        }
+        this.#ultimoSnapshotT = estado.t;
+
+        if (this.#rolRed === 'invitado' && (
+            estado.estadoPartida === 'victoria' || estado.estadoPartida === 'derrota'
+        )) {
+            this.#estado = estado.estadoPartida;
+        }
+
+        const jugadores = this.#candidatosJugadores();
+        this.#sincronizarMurosRemotos(estado.murosActivos);
+
+        const orden = this.#rolRed === 'invitado' ? [jugadores[1], jugadores[0]] : jugadores;
 
         estado.jugadores.forEach((datos, indice) => {
             const candidato = orden[indice];
@@ -2058,15 +2178,11 @@ export class ControladorPartida {
                 return;
             }
 
-            const esLocalInvitado = this.#rolRed === 'invitado' &&
-                candidato.tanque === this.#tanque;
-
-            if (esLocalInvitado) {
-                this.#reconciliarJugadorLocal(datos);
+            if (this.#rolRed === 'invitado' && candidato.tanque === this.#tanque) {
+                this.#reconciliarTanquePropio(datos, estado.secuenciaEntrada);
             } else {
-                candidato.tanque.sincronizar(datos);
+                this.#interpolacion.fijar(candidato.tanque, datos);
             }
-
             if (Number.isFinite(datos.municion)) {
                 candidato.tanque.arma.ajustarMunicion(datos.municion);
             }
@@ -2082,6 +2198,7 @@ export class ControladorPartida {
 
         while (this.#enemigos.length > estado.enemigos.length) {
             const item = this.#enemigos.pop();
+            this.#interpolacion.quitar(item.tanque);
             item.contenedor.destroy();
             item.barra.destroy();
         }
@@ -2093,14 +2210,15 @@ export class ControladorPartida {
                 );
             }
             const item = this.#enemigos[indice];
-            item.tanque.sincronizar(datos);
+            this.#interpolacion.fijar(item.tanque, datos);
             item.contenedor.setVisible(true);
             item.barra.setVisible(true);
         });
 
         this.#sincronizarBalasRemotas(estado.balas);
+        this.#balasSnapshot = estado.balas;
+        this.#tiempoDesdeSnapshot = 0;
         this.#sincronizarPowerUpsRemotos(estado.powerUps);
-        this.#sincronizarMurosRemotos(estado.murosActivos);
         this.#sincronizarEnemigos();
         this.#sincronizarVista();
         this.#hudRemoto = estado.hud;
@@ -2111,38 +2229,6 @@ export class ControladorPartida {
         }
     }
 
-    /**
-     * Corrige la predicción del tanque local con la posición autorizada.
-     *
-     * Un error chico se absorbe de a poco para no cortar el movimiento; un
-     * error grande (respawn, choque acumulado) salta al estado del anfitrión.
-     * @param {object} datos snapshot del jugador local
-     */
-    #reconciliarJugadorLocal(datos) {
-        const tanque = this.#tanque;
-        if (!tanque) {
-            return;
-        }
-
-        const correccion = calcularCorreccion(
-            { x: tanque.x, y: tanque.y },
-            { x: datos?.x, y: datos?.y }
-        );
-
-        if (correccion.salto) {
-            tanque.sincronizar(datos);
-            return;
-        }
-
-        tanque.reposicionar(correccion.x, correccion.y);
-        tanque.ajustarVida(datos?.vidaActual);
-    }
-
-    /**
-     * Espeja qué obstáculos siguen activos en el anfitrión para que el radar
-     * del invitado coincida con el mapa real.
-     * @param {number[]|undefined} murosActivos
-     */
     #sincronizarMurosRemotos(murosActivos) {
         if (!Array.isArray(murosActivos)) {
             return;
@@ -2159,11 +2245,6 @@ export class ControladorPartida {
         });
     }
 
-    /**
-     * Espeja los power-ups del anfitrión sin recrear los visuales en cada
-     * snapshot: solo se reconstruyen cuando cambia la lista.
-     * @param {Array<{tipo: string, x: number, y: number}>} powerUps
-     */
     #sincronizarPowerUpsRemotos(powerUps = []) {
         const lista = Array.isArray(powerUps)
             ? powerUps.filter((item) =>
@@ -2208,18 +2289,10 @@ export class ControladorPartida {
         });
     }
 
-    // ------------------------------------------------------------------
-    // Consultas
-    // ------------------------------------------------------------------
-
     obtenerTanque() {
         return this.#tanque;
     }
 
-    /**
-     * Segundos restantes de las bonificaciones temporales del jugador 1.
-     * @returns {{segundosVelocidad: number, segundosTriple: number, segundosEscudo: number}}
-     */
     #bonificacionesHud() {
         const arma = this.#tanque?.arma ?? null;
 
@@ -2234,10 +2307,6 @@ export class ControladorPartida {
         };
     }
 
-    /**
-     * Resumen para el HUD y las pantallas.
-     * @returns {object}
-     */
     obtenerResumen() {
         const remoto = this.#hudRemoto;
         const hudBase = remoto
@@ -2247,8 +2316,7 @@ export class ControladorPartida {
                 enemigosRestantes: remoto.restantes ?? 0
             }
             : (this.#modo ? this.#modo.obtenerEstadoHud(this.#contextoModo()) : {});
-        // Las bonificaciones son del tanque local, así que se muestran en
-        // todos los modos y pisan lo que venga del snapshot.
+
         const modoHud = { ...hudBase, ...this.#bonificacionesHud() };
 
         return {
@@ -2275,10 +2343,6 @@ export class ControladorPartida {
         };
     }
 
-    /**
-     * Datos del mundo para el minimapa/radar.
-     * @returns {{mundo: {ancho: number, alto: number}, muros: Array<object>, jugadores: Array<object>, enemigos: Array<object>, powerUps: Array<object>}}
-     */
     obtenerDatosRadar() {
         const jugadores = this.#candidatosJugadores()
             .map((candidato, indice) => ({ candidato, esLocal: indice === 0 }))
@@ -2317,35 +2381,23 @@ export class ControladorPartida {
             muros,
             jugadores,
             enemigos,
-            powerUps
+            powerUps,
+            objetivo: this.#modo?.objetivoActual?.() ?? null
         };
     }
 
-    /**
-     * Devuelve y limpia el próximo aviso de oleada nueva, si lo hay.
-     * @returns {{secuencia: number, oleada: number}|null}
-     */
     consumirAvisoOleada() {
         const aviso = this.#avisoOleadaPendiente;
         this.#avisoOleadaPendiente = null;
         return aviso ? { ...aviso } : null;
     }
 
-    /**
-     * Devuelve y limpia si en este frame hubo un intento de disparo sin
-     * munición, para que el HUD muestre el aviso correspondiente.
-     * @returns {boolean}
-     */
     consumirAvisoSinMunicion() {
         const aviso = this.#avisoSinMunicionPendiente;
         this.#avisoSinMunicionPendiente = false;
         return aviso;
     }
 
-    /**
-     * Foto del estado de la partida para depuración. No modifica nada.
-     * @returns {object}
-     */
     obtenerEstadoDebug() {
         const resumen = this.obtenerResumen();
 
@@ -2383,6 +2435,10 @@ export class ControladorPartida {
     }
 
     destruir() {
+        this.#controladorVisibilidad?.abort();
+        this.#controladorVisibilidad = null;
+        this.#colaEntradaRemota.vaciar();
+        this.#bufferEntradasPropias = [];
         this.#recargaHudActiva = false;
         this.#recargarPendiente = false;
         if (this.#entradaTeclado) {
@@ -2396,6 +2452,11 @@ export class ControladorPartida {
         }
         this.#joystickMovimiento?.destruir();
         this.#joystickApuntado?.destruir();
+        this.#botonDisparo?.destruir();
+        this.#pulsador.reiniciar();
+        this.#interpolacion.limpiar();
+        this.#marcadorTutorial?.destruir();
+        this.#marcadorTutorial = null;
         if (this.#jugador2) {
             this.#jugador2.contenedor.destroy();
             this.#jugador2 = null;

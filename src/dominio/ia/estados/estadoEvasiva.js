@@ -1,11 +1,6 @@
 import { EstadoEnemigo } from './estadoEnemigo.js';
 import { UMBRAL_EVASIVA } from '../constantesIA.js';
 
-/**
- * Evasiva: con poca vida, se retira hacia la cobertura del muro más cercano,
- * ubicándose del lado opuesto al jugador. Si no hay muros, se aleja en línea
- * recta. Mantiene la torreta apuntando al jugador.
- */
 export class EstadoEvasiva extends EstadoEnemigo {
     get nombre() {
         return 'evasiva';

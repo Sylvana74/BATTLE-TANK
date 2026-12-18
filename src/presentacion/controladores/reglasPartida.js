@@ -1,0 +1,17 @@
+export const RADIO_TANQUE = 38;
+export const RADIO_ENEMIGO = 38;
+export const ESCUDO_RESPAWN = 2;
+export const FACTOR_VELOCIDAD_MAXIMA = 1.3;
+export const FACTOR_CADENCIA_MAXIMA = 1.4;
+export const DEMORA_RESPAWN_JUGADOR = 2;
+export const MAX_POWER_UPS = 3;
+export const INTERVALO_APARICION_ENEMIGO = 1;
+export const MARGEN_SPAWN_ENEMIGO = 120;
+export const DISTANCIA_MINIMA_SPAWN_JUGADOR = 350;
+export const DISTANCIA_MINIMA_ENTRE_SPAWNS = 140;
+export const INTERVALO_ESTADO = 1 / 30;
+export const INTERVALO_ENTRADA = 1 / 30;
+export const INTERVALO_PING = 1;
+export const UMBRAL_BUFFER_ESTADO = 262144;
+export const MAX_ENTRADAS_DRENADAS_POR_FRAME = 4;
+export const UMBRAL_SIN_ESTADO_S = 2;

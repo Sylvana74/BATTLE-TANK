@@ -1,12 +1,3 @@
-/**
- * Catálogo de arquetipos de tanques enemigos.
- *
- * Cada arquetipo combina estadísticas del tanque, del arma y de la IA para que
- * las oleadas tengan enemigos distintos sin duplicar lógica en el controlador.
- * No depende de Phaser ni del DOM: el controlador lee estos datos para crear la
- * entidad y la vista.
- */
-
 export const TIPOS_ARQUETIPO = Object.freeze([
     'estandar',
     'artillero',
@@ -15,14 +6,6 @@ export const TIPOS_ARQUETIPO = Object.freeze([
     'jefe'
 ]);
 
-/**
- * Perfil completo de un arquetipo.
- *
- * - vida / blindaje / velocidad / giroCasco: entidad Tanque.
- * - cadencia / danio / velocidadBala / disparos / dispersion: arma.
- * - escala / tinte / anchoBarra: representación visual.
- * - ia: parámetros del EnemigoIA.
- */
 export const ARQUETIPOS_ENEMIGOS = Object.freeze({
     estandar: Object.freeze({
         vida: 75,
@@ -131,7 +114,6 @@ export const ARQUETIPOS_ENEMIGOS = Object.freeze({
     })
 });
 
-/** Composición de cada oleada: se recorre en ciclo por cada spawn. */
 const PERFILES_OLEADA = Object.freeze({
     1: Object.freeze(['estandar']),
     2: Object.freeze(['estandar']),
@@ -145,48 +127,24 @@ const PERFILES_OLEADA = Object.freeze({
     10: Object.freeze(['blindado', 'artillero', 'francotirador', 'estandar'])
 });
 
-/** Mezcla usada a partir de la oleada 11 (modo endless futuro). */
 const PERFIL_VETERANO = Object.freeze(['blindado', 'artillero', 'francotirador']);
 
-/**
- * @param {string} nombre
- * @returns {boolean}
- */
 export function esArquetipoValido(nombre) {
     return typeof nombre === 'string' && TIPOS_ARQUETIPO.includes(nombre);
 }
 
-/**
- * Perfil de un arquetipo con fallback al estándar.
- * @param {string} nombre
- * @returns {object}
- */
 export function obtenerArquetipo(nombre) {
     return esArquetipoValido(nombre)
         ? ARQUETIPOS_ENEMIGOS[nombre]
         : ARQUETIPOS_ENEMIGOS.estandar;
 }
 
-/**
- * Composición de una oleada. En la oleada final (jefe) el primer spawn es el
- * jefe y el resto son escoltas.
- * @param {number} oleada
- * @param {{esJefe?: boolean}} opciones
- * @returns {string[]}
- */
 export function perfilOleada(oleada = 1, { esJefe = false } = {}) {
     const numero = Number.isFinite(oleada) ? Math.max(1, Math.floor(oleada)) : 1;
     const base = PERFILES_OLEADA[numero] ?? PERFIL_VETERANO;
     return esJefe ? ['jefe', ...base] : [...base];
 }
 
-/**
- * Arquetipo de un spawn concreto de la oleada.
- * @param {number} oleada
- * @param {number} indice posición dentro de la oleada (0-based)
- * @param {{esJefe?: boolean}} opciones
- * @returns {string}
- */
 export function arquetipoParaOleada(oleada = 1, indice = 0, { esJefe = false } = {}) {
     const perfil = perfilOleada(oleada, { esJefe });
     const posicion = Number.isInteger(indice) && indice >= 0 ? indice : 0;
